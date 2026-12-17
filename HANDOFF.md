@@ -267,3 +267,12 @@ User request (v6): more realistic Tokyo / countryside visuals, slopes / undergro
 - Performance (headless software renderer, low, same views as v5.0): small window (vertex bound) 4.5–5.6 fps vs
   4.9–6.3; 844x390 2.9–3.5 vs 4.0–4.5 (hills fill more of the screen than sky; +15 % triangles from the cuts).
   Heap after GC +~45 MB (packs, coarse, textures).
+- Final tests (2026-12-17): all scenarios except idle / missions in 3 parallel groups: 0 console errors, 0 freezes.
+  spam passes but takes 183 s (v5.0: 144 s; it taps ~100 times and each tap waits for frames) -> over the 180 s STUCK
+  limit, run it with STO=400. map_edges "could not enter spawned car" at two corners is the same in v5.0.
+  Heap after GC at group ends 446–511 MB. Bursts of chunk builds (teleport scenarios) leave up to ~500 MB of dead
+  ArrayBuffers that V8 frees a few seconds later (backing store 586 -> 127 MB within 8 s); mtTess allocates exact sizes.
+- Published: gh-pages 65445a0 (v6.0), https://yotanakagawa877-jpg.github.io/shuto/?v=6.0 (smoke test OK).
+- Known: power lines / global prop meshes keep their long segments (chords across hilltops); a few big global meshes
+  (landmarks) tilt with the ground. Next phases: 2 roads & buildings look, 3 water / trees / stations / cars,
+  4 underground (subway / underground malls / road tunnels with portals in the terrain), 5 PLATEAU heights.
