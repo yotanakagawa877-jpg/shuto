@@ -1,0 +1,27 @@
+// peak JS heap + ArrayBuffer backing during boot and the first seconds of play (quality Q, default mid)
+import { chromium } from 'playwright';
+const url = process.env.URL || 'http://localhost:8781/index.html';
+const browser = await chromium.launch({ headless: true, executablePath: '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc', '--enable-precise-memory-info'] });
+const ctx = await browser.newContext({ viewport: { width: 852, height: 393 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+const page = await ctx.newPage();
+await page.addInitScript(() => { const P = WebGL2RenderingContext.prototype, sz = new WeakMap(); window.__gb = { cur: 0, peak: 0, tex: 0 }; const bd = P.bufferData, db = P.deleteBuffer, bb = P.bindBuffer; let cur = new Map();
+  P.bindBuffer = function (t, b) { cur.set(t, b); return bb.call(this, t, b); };
+  P.bufferData = function (t, d, u) { const b = cur.get(t), n = typeof d === 'number' ? d : d.byteLength; const o = (b && sz.get(b)) || 0; b && sz.set(b, n); __gb.cur += n - o; __gb.peak = Math.max(__gb.peak, __gb.cur); return bd.apply(this, arguments); };
+  P.deleteBuffer = function (b) { b && (__gb.cur -= sz.get(b) || 0, sz.delete(b)); return db.call(this, b); }; });
+await page.addInitScript((q) => localStorage.setItem('shuto2.settings', JSON.stringify({ quality: q })), process.env.Q || 'mid');
+const cdp = await ctx.newCDPSession(page);
+let peak = { used: 0, backing: 0, sum: 0 }, last = null; const tl = []; const T00 = Date.now();
+const poll = setInterval(async () => { try { const r = await cdp.send('Runtime.getHeapUsage'); const u = r.usedSize / 1e6, b = (r.backingStorageSize || 0) / 1e6; last = [Math.round(u), Math.round(b)]; peak.used = Math.max(peak.used, u); peak.backing = Math.max(peak.backing, b); peak.sum = Math.max(peak.sum, u + b); tl.push([((Date.now() - T00) / 1000).toFixed(1), Math.round(u + b)]); } catch (e) {} }, 250);
+await page.goto(url);
+await page.waitForSelector('#tNew', { state: 'visible', timeout: 120000 });
+await page.tap('#tNew'); await page.waitForTimeout(600);
+if (await page.isVisible('#v4ov')) await page.tap('#v4ov .v4l .row:first-child button');
+const t0 = Date.now();
+while (!(await page.evaluate(() => !!(window.__G && __G.G && __G.G.started)))) await page.waitForTimeout(500);
+const tb = (Date.now() - t0) / 1000;
+await page.waitForTimeout(15000);
+clearInterval(poll);
+const info = await page.evaluate(() => { const i = __G.R.renderer.info; return { gpuBufMB: Math.round(__gb.cur / 1e6), gpuBufPeakMB: Math.round(__gb.peak / 1e6), geo: i.memory.geometries, tex: i.memory.textures, tris: Math.round(i.render.triangles / 1e3) }; });
+console.log(JSON.stringify({ boot: tb, peakUsed: Math.round(peak.used), peakBacking: Math.round(peak.backing), peakSum: Math.round(peak.sum), last, ...info }));
+process.env.TL && console.log(tl.filter((_, i) => i % 4 === 0).map((a) => a.join(':')).join(' '));
+await browser.close();

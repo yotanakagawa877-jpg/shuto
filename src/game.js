@@ -1735,8 +1735,12 @@ function N2(n, t, e, i = 1) {
   }
 }
 function Rv() {
+  // v6 diagnostics: the first two frames say whether they stop while compiling the shaders or while drawing
+  const dg = G.started && G.diagF !== void 0 && G.diagF <= 2;
+  dg && B6(`\u30D7\u30EC\u30A4\u958B\u59CB ${G.diagF}\u30D5\u30EC\u30FC\u30E0\u76EE \u63CF\u753B\u524D\uFF08\u5730\u5F62 ${TERR.on ? 'ON' : 'OFF'}\uFF09`);
   terrPreRender();
   try { R.composer ? R.composer.render() : R.renderer.render(R.scene, R.camera); } finally { terrPostRender(); }
+  dg && B6(`\u30D7\u30EC\u30A4\u958B\u59CB ${G.diagF}\u30D5\u30EC\u30FC\u30E0\u76EE \u63CF\u753B\u5F8C\uFF08\u30B7\u30A7\u30FC\u30C0 ${R.renderer.info.programs ? R.renderer.info.programs.length : '?'}\uFF09`);
 }
 async function mp(n) {
   let t = await fetch(n);
@@ -4984,7 +4988,7 @@ var Mt = class {
       return this.nv;
     }
     build() {
-      MT_TESS && !this.B && !this.noTess && TERR.on !== !1 && mtTess(this, MT_TESS);
+      MT_TESS > 0 && MT_TESS < 999 && !this.B && !this.noTess && TERR.on !== !1 && mtTess(this, MT_TESS);
       // v6: streamed chunks get the heights baked in on the CPU (no texture lookups in their vertex shader)
       const baked = MT_TESS && TERR.on !== !1 && mtBake(this);
       let t = new THREE.BufferGeometry(),
@@ -5057,7 +5061,7 @@ function mtBake(m) {
   return !0;
 }
 // build chunk content with tessellation on (only the streamed chunks: the global meshes keep their vertex counts)
-function terrBuild(f, g = 10) {
+function terrBuild(f, g = 20) {
   MT_TESS = g;
   try { return f(); } finally { MT_TESS = 0; }
 }
@@ -5069,7 +5073,7 @@ function terrFlat(x0, z0, x1, z1) {
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       const u = (i - i0) / Math.max(1, i1 - i0), v = (j - j0) / Math.max(1, j1 - j0), h = terrAt(i, j);
-      if (h === void 0 || Math.abs(h - ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v)) > 0.03) return !1;
+      if (h === void 0 || Math.abs(h - ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v)) > 0.05) return !1;
     }
   return !0;
 }
@@ -7028,7 +7032,7 @@ function lg(n, t, e = 6) {
       }),
       w0.set(x, m)),
       p && !m.near && performance.now() - i < e && ((m.near = terrBuild(() => tR(c, h))), freezeStatic(m.near), R.scene.add(m.near)),
-      !m.far && !(p && m.near) && performance.now() - i < e && ((m.far = terrBuild(() => Q9(c, h), 20)), freezeStatic(m.far), R.scene.add(m.far)),
+      !m.far && !(p && m.near) && performance.now() - i < e && ((m.far = terrBuild(() => Q9(c, h), 999)), freezeStatic(m.far), R.scene.add(m.far)),
       m.near && (m.near.visible = p),
       m.far && (m.far.visible = !(p && m.near)));
   }

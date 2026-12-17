@@ -3,14 +3,14 @@
 // The simulation stays flat: every world vertex is lifted in the vertex shader by the height field (all built-in
 // materials through the project_vertex / worldpos_vertex chunks), so roads, buildings, cars, people and trains move
 // together and the game logic (collisions, AI, routes, the start-up replay) is unchanged.
-//  - height texture: 1024 x 1024 RGBA16F, 20 m per texel, toroidal around the player (8 x 8 blocks of 128 texels,
+//  - height texture: 512 x 512 RGBA16F, 20 m per texel, toroidal around the player (8 x 8 blocks of 64 texels,
 //    refreshed a block at a time): R = surface height, G = water surface (no bridge burn), B/A = dH/dx, dH/dz (normals)
 //  - buildings (Mt with aB): the roof follows the height at the building centre (aAn), the base sinks into the slope
 //  - long flat triangles are cut to <= 14 m in Mt.build() so roads and ground follow the slopes
 //  - CPU: terrH(x, z) / terrW(x, z) for the camera, the sun, boats and the uphill / downhill pull on vehicles
 // ---------------------------------------------------------------------------------------------------------------
 var TERR = {
-  S: 20, GX0: -44800, GZ0: -51200, PN: 320, N: 1024, B: 128,
+  S: 20, GX0: -44800, GZ0: -51200, PN: 320, N: 512, B: 64,
   packs: new Map(), want: new Set(), fetching: new Map(), blk: new Array(64).fill(null), on: !0, tex: null, ok: !1,
   U: {
     uTerrT: { value: null }, uTerrW: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -24,6 +24,17 @@ var TERR = {
 };
 // settings: 地形（坂） ON / OFF (game.js reads the settings before this file runs)
 TERR.on = typeof ge == 'undefined' || ge.terrain !== !1;
+// safety net: when the previous start died while loading / in its first frames with the terrain on, start this time
+// without it (once per failed start) and say so; the setting can be switched back in the menu
+try {
+  const prev = typeof V6 == 'function' ? V6() : null, seen = localStorage.getItem('shuto.terrAuto');
+  if (TERR.on && prev && prev.terr && !prev.clean && String(prev.start) !== seen && !(prev.hb && prev.hb.length > 3)) {
+    localStorage.setItem('shuto.terrAuto', String(prev.start));
+    ((ge.terrain = !1), Qi.set(gr, ge), (TERR.on = !1), (TERR.autoOff = 1));
+    const t = setInterval(() => G.started && (clearInterval(t), setTimeout(() => toast('\u524D\u56DE\u306E\u8D77\u52D5\u304C\u9014\u4E2D\u3067\u6B62\u307E\u3063\u305F\u305F\u3081\u3001\u5730\u5F62\uFF08\u5742\uFF09\u3092OFF\u306B\u3057\u307E\u3057\u305F\u3002\u30E1\u30CB\u30E5\u30FC\u3067ON\u306B\u623B\u305B\u307E\u3059'), 2500)), 500);
+  }
+  typeof zn == 'object' && ((zn.terr = TERR.on), H1());
+} catch (e) {}
 TERR.on || (TERR.U.uTerrK2.value.x = -1);
 // ---- shader chunks (patched once at load time, before any material compiles)
 THREE.ShaderChunk.terr_pars = `
@@ -272,9 +283,9 @@ function terrTick(x, z, budget = 2) {
       d && (d.used = performance.now());
     }
   // let go of packs unused for 20 s once more than 36 are held
-  if ((TERR.ticks = (TERR.ticks || 0) + 1) % 120 === 0 && TERR.packs.size > 36) {
+  if ((TERR.ticks = (TERR.ticks || 0) + 1) % 120 === 0 && TERR.packs.size > 16) {
     const now = performance.now();
-    for (const [k, d] of TERR.packs) need.has(k) || (d && now - (d.used || 0) < 2e4) || TERR.packs.delete(k);
+    for (const [k, d] of TERR.packs) need.has(k) || (d && now - (d.used || 0) < 1.5e4) || TERR.packs.delete(k);
   }
   // blocks: nearest first
   const todo = [];
@@ -284,8 +295,8 @@ function terrTick(x, z, budget = 2) {
       (!s || s.gi !== gi || s.gj !== gj) && todo.push([Math.abs(di + 0.5) + Math.abs(dj + 0.5), gi, gj]);
     }
   todo.sort((a, b) => a[0] - b[0]);
-  // fine data is trusted to 7.5 km from the window centre (the outer ring may still be filling), coarse from 9 km
-  TERR.U.uTerrK.value.set(TERR.GX0 + ci * B * TERR.S, TERR.GZ0 + cj * B * TERR.S, TERR.U.uTerrC2.value ? 7500 : 1e9, TERR.U.uTerrC2.value ? 9000 : 2e9);
+  // fine data is trusted to 3.3 km from the window centre (the outer ring may still be filling), coarse from 4.4 km
+  TERR.U.uTerrK.value.set(TERR.GX0 + ci * B * TERR.S, TERR.GZ0 + cj * B * TERR.S, TERR.U.uTerrC2.value ? 3300 : 1e9, TERR.U.uTerrC2.value ? 4400 : 2e9);
   for (let k = 0; k < todo.length && k < budget; k++) terrWriteBlock(todo[k][1], todo[k][2]);
   TERR.ok = !0;
 }

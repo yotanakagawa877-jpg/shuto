@@ -276,3 +276,15 @@ User request (v6): more realistic Tokyo / countryside visuals, slopes / undergro
 - Known: power lines / global prop meshes keep their long segments (chords across hilltops); a few big global meshes
   (landmarks) tilt with the ground. Next phases: 2 roads & buildings look, 3 water / trees / stations / cars,
   4 underground (subway / underground malls / road tunnels with portals in the terrain), 5 PLATEAU heights.
+
+### v6.0.1 (2026-12-18) — iPhone report: start stopped at 「プレイ開始 1フレーム目」 (iOS 18.7, mid, DPR 3)
+No error / context-lost event in the report -> the page died (or hung) inside the first frame. Not reproducible in
+Chromium. Measured at the first frame (test/play/bootmem.mjs, mid, 852x393; peak JS used + ArrayBuffer backing during
+boot, GPU buffer bytes via a bufferData hook): v5.0 749–782 MB / GPU 210 MB; v6.0 835–885 MB / GPU 249 MB.
+Changes: height window 1024² -> 512² (10 km, 8x8 blocks of 64, fine trusted to 3.3 km, coarse from 4.4 km; pack cache
+<= 16, 15 s), chunk cuts on a 20 m grid (texel centres) near and none in far chunks (bake only), planar tolerance 5 cm
+-> peak JS ~740–785 MB (= v5.0), GPU 244 MB.
+Safety net: zn.terr records whether the terrain was on; when the previous start died while loading / in its first
+seconds with the terrain on, the next start turns it off once (shuto.terrAuto = that start's id), saves the setting and
+says so in a toast (test/play/autooff.mjs). Diagnostics: the first two frames log 「描画前（地形 ON/OFF）」 and
+「描画後（シェーダ n）」 so a new report shows whether it stops in the simulation, the shader compile or the draw.
