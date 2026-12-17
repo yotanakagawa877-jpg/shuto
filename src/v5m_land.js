@@ -153,7 +153,7 @@ function v5LandTick(dt) {
         if (LUL.chunks.has(k)) continue;
         const cx = g.x0 + (ci + 0.5) * cs, cz = g.z0 + (cj + 0.5) * cs;
         if (Math.hypot(cx - cam.x, cz - cam.z) > 650 || !v4TileReady(cx, cz)) continue;
-        LUL.chunks.set(k, luBuildChunk(ci, cj));
+        LUL.chunks.set(k, terrBuild(() => luBuildChunk(ci, cj)));
         built++;
       }
 }

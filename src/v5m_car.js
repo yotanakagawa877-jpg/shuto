@@ -33,6 +33,14 @@ function v5Steer(n, r) {
 // ---------- after each physics step
 var V5RQ = [];
 function v5AfterPhys(n, t) {
+  // v6 terrain: gravity along the slope (slower uphill, faster downhill)
+  if (TERR.ok && !n.air && !n.flip && !n.sink) {
+    const sp = Math.abs(n.vx) + Math.abs(n.vz);
+    if (sp > 0.3) {
+      const v = Math.hypot(n.vx, n.vz), sx = n.vx / v, sz = n.vz / v, a = -7.8 * terrSlope(n.x, n.z, sx, sz) * t;
+      ((n.vx += sx * a), (n.vz += sz * a));
+    }
+  }
   // parked / standing cars: nothing to do (this runs for every physics car every frame)
   if (!n.flip && !n.susp && !n.landV && (n.hp === n.hpSeen || (n.ctl !== 'player' && n.ctl !== 'police')) && Math.abs(n.vx) + Math.abs(n.vz) < 0.4) return;
   // ground roads over water: a railing along the bridge edge (the old code let cars roll off into the river)

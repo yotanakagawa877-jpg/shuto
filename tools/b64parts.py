@@ -18,6 +18,14 @@ for fn in sorted(glob.glob('data/tiles/*.bin')):
     open('dist/data/t2/' + os.path.basename(fn)[:-4] + '.txt', 'w').write(b)
     tot += len(b)
 print('tiles', len(glob.glob('data/tiles/*.bin')), 'b64 MB', round(tot / 1e6, 1))
+# v6.0 terrain heights: data/h/PX_PZ.bin -> dist/data/h/PX_PZ.txt
+os.makedirs('dist/data/h', exist_ok=True)
+for f in glob.glob('dist/data/h/*.txt'): os.remove(f)
+tot = 0
+for fn in sorted(glob.glob('data/h/*.bin')):  # packs + coarse.bin
+    b = base64.b64encode(gzip.compress(open(fn, 'rb').read(), 9)).decode()
+    open('dist/data/h/' + os.path.basename(fn)[:-4] + '.txt', 'w').write(b); tot += len(b)
+print('heights', len(glob.glob('data/h/*.bin')), 'b64 MB', round(tot / 1e6, 1))
 if os.path.exists('data/lu.bin'):  # v5.0 land-use layer (fields / greenhouses / industry)
     b = base64.b64encode(gzip.compress(open('data/lu.bin', 'rb').read(), 9)).decode()
     open('dist/data/lu.txt', 'w').write(b); print('land use b64 KB', len(b) // 1000)

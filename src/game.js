@@ -1573,6 +1573,7 @@ roughnessFactor=mix(roughnessFactor,0.18,uRain);`,
       normalMap: yv(),
       normalScale: new THREE.Vector2(0.35, 0.35),
     })),
+    terrMatDefine(n.water, 'TERR_WATER'),
     n.water.normalMap.repeat.set(160, 160),
     (n.building = Ev(!1)),
     (n.buildingFar = Ev(!0)),
@@ -1587,7 +1588,8 @@ roughnessFactor=mix(roughnessFactor,0.18,uRain);`,
       metalness: 0.9,
       transparent: !0,
       opacity: 0.55,
-    })));
+    })),
+    terrPropMats());
 }
 function Ev(n) {
   let t = new THREE.MeshStandardMaterial({
@@ -1595,6 +1597,7 @@ function Ev(n) {
     roughness: 0.82,
     metalness: 0,
   });
+  terrMatDefine(t, 'TERR_ANC');
   return (
     (t.onBeforeCompile = (e) => {
       ((e.uniforms.uNight = rn.uNight),
@@ -1714,8 +1717,8 @@ function N2(n, t, e, i = 1) {
   let c = Math.round(t / 4) * 4,
     h = Math.round(e / 4) * 4;
   if (
-    (R.sun.position.set(c + u.x * 600, Math.max(60, u.y * 600), h + u.z * 600),
-    R.sun.target.position.set(c, 0, h),
+    (R.sun.position.set(c + u.x * 600, Math.max(60, u.y * 600) + terrH(t, e), h + u.z * 600),
+    R.sun.target.position.set(c, terrH(t, e), h),
     R.sky.position.set(t, 0, e),
     R.dome.position.set(t, 0, e),
     R.bloom && (R.bloom.strength = 0.18 + 0.55 * r),
@@ -1732,7 +1735,8 @@ function N2(n, t, e, i = 1) {
   }
 }
 function Rv() {
-  R.composer ? R.composer.render() : R.renderer.render(R.scene, R.camera);
+  terrPreRender();
+  try { R.composer ? R.composer.render() : R.renderer.render(R.scene, R.camera); } finally { terrPostRender(); }
 }
 async function mp(n) {
   let t = await fetch(n);
@@ -3824,6 +3828,7 @@ function tsUnloadTile(rec) {
 }
 // per frame (cheap): every 0.5 s ask for the packs around the player and free far tiles / packs
 function tsTick(x, z) {
+  terrTick(x, z);
   if (!TS.on) return;
   ((TS.ticks = (TS.ticks || 0) + 1), (TS.tx = x), (TS.tz = z));
   const T = TS.tile, lod = R.Q.lod, rin = lod + 900, rout = lod + 2200;
@@ -3853,6 +3858,7 @@ function tsTick(x, z) {
 }
 // loading screen: fetch the packs around the start position before the first frame (提案4)
 async function tsPrefetch(x, z) {
+  await terrPrefetch(x, z);
   if (!TS.on) return;
   const T = TS.tile, r = R.Q.lod + 900, need = new Set();
   for (let a = Math.floor((x - r) / T); a <= Math.floor((x + r) / T); a++)
@@ -4632,6 +4638,7 @@ var Mt = class {
         this.c && (this._c = i(this._c, Uint16Array, 3)),
         this.B && ((this._B = i(this._B, Float32Array, 4)), (this._F = i(this._F, Float32Array, 2))),
         this.Mt && (this._M = i(this._M, Float32Array, 1)),
+        this.B && (this._A = i(this._A, Float32Array, 2)),
         (this.cap = e));
     }
     get p() {
@@ -4671,6 +4678,9 @@ var Mt = class {
       if ((this.Mt && (this._M[c] = this.mv), this.B)) {
         let g = this.bv,
           M = c * 4;
+        // v6 terrain: roof heights follow the ground at the building's anchor (box / outline centre)
+        const an = this.anc;
+        ((this._A[d] = an ? an[0] : t), (this._A[d + 1] = an ? an[1] : i));
         ((this._B[M] = g[0]),
           (this._B[M + 1] = g[1]),
           (this._B[M + 2] = g[2]),
@@ -4733,6 +4743,10 @@ var Mt = class {
       );
     }
     box(t, e, i, s, o, r, a, l = {}) {
+      if (this.B && !this.anc) {
+        this.anc = [t, i];
+        try { return this.box(t, e, i, s, o, r, a, l); } finally { this.anc = null; }
+      }
       let f = Math.cos(a),
         u = Math.sin(a),
         c = (g, M, y) => [t + f * g - u * M, y, i + u * g + f * M],
@@ -4809,6 +4823,12 @@ var Mt = class {
     }
     // v3.3b: prism over an outline P (x, z pairs, counter-clockwise), walls textured like box walls, flat roof
     outline(P, e, o, l = {}) {
+      if (this.B && !this.anc) {
+        let ax = 0, az = 0;
+        for (let k = 0; k < P.length; k += 2) ((ax += P[k]), (az += P[k + 1]));
+        this.anc = [(ax * 2) / P.length, (az * 2) / P.length];
+        try { return this.outline(P, e, o, l); } finally { this.anc = null; }
+      }
       const p = e + o, n = P.length / 2, U = l.base ?? 0;
       let m = 0;
       for (let g = 0; g < n; g++) {
@@ -4964,9 +4984,12 @@ var Mt = class {
       return this.nv;
     }
     build() {
+      MT_TESS && !this.B && !this.noTess && TERR.on !== !1 && mtTess(this, MT_TESS);
+      // v6: streamed chunks get the heights baked in on the CPU (no texture lookups in their vertex shader)
+      const baked = MT_TESS && TERR.on !== !1 && mtBake(this);
       let t = new THREE.BufferGeometry(),
         e = this.nv,
-        i = (s, o) => s.slice(0, e * o);
+        i = (s, o) => (s.length === e * o ? s : s.slice(0, e * o));
       (t.setAttribute('position', new THREE.BufferAttribute(i(this._p, 3), 3)),
         t.setAttribute('normal', new THREE.BufferAttribute(i(this._n, 3), 3, !0)),
         t.setAttribute('uv', new THREE.BufferAttribute(i(this._uv, 2), 2)),
@@ -4974,6 +4997,8 @@ var Mt = class {
         this.B &&
           (t.setAttribute('aB', new THREE.BufferAttribute(i(this._B, 4), 4)), t.setAttribute('aF', new THREE.BufferAttribute(i(this._F, 2), 2))),
         this.Mt && t.setAttribute('aMat', new THREE.BufferAttribute(i(this._M, 1), 1)),
+        this.B && !baked && t.setAttribute('aAn', new THREE.BufferAttribute(i(this._A, 2), 2)),
+        baked && t.setAttribute('aPre', new THREE.BufferAttribute(new Uint8Array(e).fill(1), 1)),
         t.computeBoundingSphere());
       for (let s in t.attributes) t.attributes[s].onUpload(N9);
       return t;
@@ -4985,6 +5010,136 @@ var Mt = class {
     let t = Math.hypot(...n) || 1;
     return n.map((e) => e / t);
   };
+// v6 terrain: split triangles whose horizontal edges are longer than L (longest edge first) so the vertex-shader
+// height field bends roads, ground and long walls along the slopes. All per-vertex attributes are interpolated.
+var MT_TESS = 0;
+// bake the height field into a chunk mesh: y += H (roofs: H at the building anchor, bases sunk 0.8 m), normals tilted
+// by the slope like the vertex shader does. Returns false (shader path) when the heights are not loaded yet.
+function mtBake(m) {
+  const n = m.nv, p = m._p, N = m._n, S = TERR.S;
+  if (!n || !TERR.ok) return !1;
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  for (let k = 0; k < n * 3; k += 3) ((x0 = Math.min(x0, p[k])), (x1 = Math.max(x1, p[k])), (z0 = Math.min(z0, p[k + 2])), (z1 = Math.max(z1, p[k + 2])));
+  if (m.B) for (let k = 0; k < n * 2; k += 2) ((x0 = Math.min(x0, m._A[k])), (x1 = Math.max(x1, m._A[k])), (z0 = Math.min(z0, m._A[k + 1])), (z1 = Math.max(z1, m._A[k + 1])));
+  const i0 = Math.floor((x0 - TERR.GX0) / S) - 2, j0 = Math.floor((z0 - TERR.GZ0) / S) - 2, w = Math.floor((x1 - TERR.GX0) / S) + 3 - i0 + 1, h = Math.floor((z1 - TERR.GZ0) / S) + 3 - j0 + 1;
+  if (w * h > 4e6) return !1;
+  const g = new Float32Array(w * h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const v = terrAt(i0 + i, j0 + j);
+      if (v === void 0) return !1;
+      g[j * w + i] = v;
+    }
+  const H = (x, z, out) => {
+    const fi = (x - TERR.GX0) / S - i0, fj = (z - TERR.GZ0) / S - j0, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, k = j * w + i;
+    const a = g[k], b = g[k + 1], c = g[k + w], d = g[k + w + 1];
+    if (out) {
+      // central-difference gradients at the corners, interpolated (smooth shading like the texture path)
+      const gx = (q) => (g[q + 1] - g[q - 1]) / (2 * S), gz = (q) => (g[q + w] - g[q - w]) / (2 * S);
+      out[0] = (gx(k) * (1 - u) + gx(k + 1) * u) * (1 - v) + (gx(k + w) * (1 - u) + gx(k + w + 1) * u) * v;
+      out[1] = (gz(k) * (1 - u) + gz(k + 1) * u) * (1 - v) + (gz(k + w) * (1 - u) + gz(k + w + 1) * u) * v;
+    }
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  };
+  const gr = [0, 0];
+  for (let k = 0; k < n; k++) {
+    const q = k * 3, x = p[q], z = p[q + 2], y = p[q + 1];
+    if (m.B) {
+      const ha = H(m._A[k * 2], m._A[k * 2 + 1]);
+      p[q + 1] = y + (y > 0.05 ? ha : Math.min(H(x, z), ha) - 0.8);
+      continue;
+    }
+    p[q + 1] = y + H(x, z, gr);
+    // n' = n - ny (Hx, 0, Hz), renormalised (int8 normals)
+    const nx = N[q] / 127, ny = N[q + 1] / 127, nz = N[q + 2] / 127, ax = nx - ny * gr[0], az = nz - ny * gr[1], l = Math.hypot(ax, ny, az) || 1;
+    ((N[q] = Math.round((ax / l) * 127)), (N[q + 1] = Math.round((ny / l) * 127)), (N[q + 2] = Math.round((az / l) * 127)));
+  }
+  return !0;
+}
+// build chunk content with tessellation on (only the streamed chunks: the global meshes keep their vertex counts)
+function terrBuild(f, g = 10) {
+  MT_TESS = g;
+  try { return f(); } finally { MT_TESS = 0; }
+}
+// is the height field a plane (within 3 cm) over this box? then nothing needs cutting
+function terrFlat(x0, z0, x1, z1) {
+  const S = TERR.S, i0 = Math.floor((x0 - TERR.GX0) / S), i1 = Math.ceil((x1 - TERR.GX0) / S), j0 = Math.floor((z0 - TERR.GZ0) / S), j1 = Math.ceil((z1 - TERR.GZ0) / S);
+  const a = terrAt(i0, j0), b = terrAt(i1, j0), c = terrAt(i0, j1), d = terrAt(i1, j1);
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0) return !1;
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      const u = (i - i0) / Math.max(1, i1 - i0), v = (j - j0) / Math.max(1, j1 - j0), h = terrAt(i, j);
+      if (h === void 0 || Math.abs(h - ((a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v)) > 0.03) return !1;
+    }
+  return !0;
+}
+// v6 terrain: cut triangles along a world grid (G m, aligned with the height texels) so the vertex-shader height field
+// bends roads, ground and long walls along the slopes. Every triangle is cut on the same lines, so neighbours share
+// their new vertices (no T-junction cracks). All per-vertex attributes are interpolated.
+function mtTess(m, G) {
+  const n = m.nv, p = m._p;
+  if (!n) return;
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, need = !1;
+  const ox = TERR.GX0, oz = TERR.GZ0;
+  for (let k = 0; k < n * 3; k += 3) ((x0 = Math.min(x0, p[k])), (x1 = Math.max(x1, p[k])), (z0 = Math.min(z0, p[k + 2])), (z1 = Math.max(z1, p[k + 2])));
+  for (let k = 0; k < n && !need; k += 3) {
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+    for (let e = 0; e < 3; e++) {
+      const q = (k + e) * 3;
+      ((a0 = Math.min(a0, p[q])), (a1 = Math.max(a1, p[q])), (b0 = Math.min(b0, p[q + 2])), (b1 = Math.max(b1, p[q + 2])));
+    }
+    need = Math.floor((a0 - ox) / G) !== Math.floor((a1 - ox) / G) || Math.floor((b0 - oz) / G) !== Math.floor((b1 - oz) / G);
+  }
+  if (!need || terrFlat(x0, z0, x1, z1)) return;
+  const A = [['_p', 3], ['_n', 3], ['_uv', 2]];
+  m.c && A.push(['_c', 3]);
+  m.Mt && A.push(['_M', 1, 1]);
+  const NA = A.length, src = A.map(([k]) => m[k]), W2 = A.map((a) => a[1]), out = A.map(() => []);
+  const get = (i) => A.map((a, q) => Array.from(src[q].subarray(i * W2[q], (i + 1) * W2[q])));
+  const lerp = (u, v, t) => A.map((a, q) => (a[2] ? u[q].slice() : u[q].map((x, c) => x + (v[q][c] - x) * t)));
+  const emit = (v) => { for (let q = 0; q < NA; q++) for (const x of v[q]) out[q].push(x); };
+  // split a convex polygon by the line (axis ax: 0 = x, 2 = z) at value c
+  const cut = (poly, ax, c) => {
+    const L = [], Rr = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], da = a[0][ax] - c, db = b[0][ax] - c;
+      (da <= 0 && L.push(a), da >= 0 && Rr.push(a));
+      if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const v = lerp(a, b, da / (da - db)); (L.push(v), Rr.push(v)); }
+    }
+    return [L, Rr];
+  };
+  for (let k = 0; k < n; k += 3) {
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+    for (let e = 0; e < 3; e++) {
+      const q = (k + e) * 3;
+      ((a0 = Math.min(a0, p[q])), (a1 = Math.max(a1, p[q])), (b0 = Math.min(b0, p[q + 2])), (b1 = Math.max(b1, p[q + 2])));
+    }
+    const gx0 = Math.floor((a0 - ox) / G), gx1 = Math.floor((a1 - ox) / G), gz0 = Math.floor((b0 - oz) / G), gz1 = Math.floor((b1 - oz) / G);
+    if (gx0 === gx1 && gz0 === gz1) {
+      for (let q = 0; q < NA; q++) { const w = W2[q], S = src[q], O = out[q]; for (let c = k * w, e = (k + 3) * w; c < e; c++) O.push(S[c]); }
+      continue;
+    }
+    let polys = [[get(k), get(k + 1), get(k + 2)]];
+    for (let g = gx0 + 1; g <= gx1; g++) {
+      const c = ox + g * G, nx = [];
+      for (const P of polys) { const [l, r] = cut(P, 0, c); (l.length >= 3 && nx.push(l), r.length >= 3 && nx.push(r)); }
+      polys = nx;
+    }
+    for (let g = gz0 + 1; g <= gz1; g++) {
+      const c = oz + g * G, nx = [];
+      for (const P of polys) { const [l, r] = cut(P, 2, c); (l.length >= 3 && nx.push(l), r.length >= 3 && nx.push(r)); }
+      polys = nx;
+    }
+    for (const P of polys) for (let i = 1; i + 1 < P.length; i++) (emit(P[0]), emit(P[i]), emit(P[i + 1]));
+  }
+  // exact-size arrays (no doubling): chunk builds come in bursts and every spare buffer waits for the GC
+  const nv = out[0].length / 3;
+  for (let q = 0; q < NA; q++) m[A[q][0]] = new src[q].constructor(out[q]);
+  m.B && (m._A = m._A.slice(0, nv * 2));
+  m.c || (m._c = null);
+  m.cap = nv;
+  m.nv = nv;
+}
 var TR = {};
 vi(TR, {
   DRV: () => DRV,
@@ -6872,8 +7027,8 @@ function lg(n, t, e = 6) {
         far: null,
       }),
       w0.set(x, m)),
-      p && !m.near && performance.now() - i < e && ((m.near = tR(c, h)), freezeStatic(m.near), R.scene.add(m.near)),
-      !m.far && !(p && m.near) && performance.now() - i < e && ((m.far = Q9(c, h)), freezeStatic(m.far), R.scene.add(m.far)),
+      p && !m.near && performance.now() - i < e && ((m.near = terrBuild(() => tR(c, h))), freezeStatic(m.near), R.scene.add(m.near)),
+      !m.far && !(p && m.near) && performance.now() - i < e && ((m.far = terrBuild(() => Q9(c, h), 20)), freezeStatic(m.far), R.scene.add(m.far)),
       m.near && (m.near.visible = p),
       m.far && (m.far.visible = !(p && m.near)));
   }
@@ -6890,6 +7045,8 @@ function freezeStatic(n) {
   n.updateMatrixWorld(!0);
   n.traverse((t) => {
     ((t.matrixAutoUpdate = !1), (t.matrixWorldAutoUpdate = !1));
+    // v6: anchored buildings cast their shadow from the anchored shape too
+    t.isMesh && (t.material === R.M.building || t.material === R.M.buildingFar) && (t.customDepthMaterial = terrDepthAnc());
   });
 }
 function og(n) {
@@ -7616,6 +7773,23 @@ function e_(n, t, e, i, s) {
     }
     l(e + un);
   }
+  // v6 terrain: quay walls where the ground meets the water (the water lies ~1 m below the bank, the wall hides the gap)
+  if (TERR.on === !1) return;
+  const wet = (x, z) => { const q = maskQ(x, z); return q === M_WATER || q === M_MOAT; };
+  n.c && n.setColor([0.55, 0.54, 0.5]);
+  for (let o = i; o < i + un; o += s)
+    for (let f = e; f < e + un; f += s) {
+      const w0 = wet(f + s / 2, o + s / 2), wr = wet(f + s * 1.5, o + s / 2), wd = wet(f + s / 2, o + s * 1.5);
+      // edge x = f + s (between this cell and the one to the right), normal towards the water
+      if (w0 !== wr) {
+        const x = f + s, nx = w0 ? -1 : 1;
+        nx > 0 ? n.quad([x, 0, o], [x, 0, o + s], [x, -4, o + s], [x, -4, o], [1, 0, 0]) : n.quad([x, 0, o + s], [x, 0, o], [x, -4, o], [x, -4, o + s], [-1, 0, 0]);
+      }
+      if (w0 !== wd) {
+        const z = o + s, nz = w0 ? -1 : 1;
+        nz > 0 ? n.quad([f + s, 0, z], [f, 0, z], [f, -4, z], [f + s, -4, z], [0, 0, 1]) : n.quad([f, 0, z], [f + s, 0, z], [f + s, -4, z], [f, -4, z], [0, 0, -1]);
+      }
+    }
 }
 var fR = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(),
   bo = fR.attributes.position.array;
@@ -7663,6 +7837,11 @@ function hR(n, t, e) {
 }
 var uR = [0, 1, 2, 3, 4, 5];
 function n_(n, t, e) {
+  const k = t * 9, oa = n.anc;
+  n.anc = [W.bld[k], W.bld[k + 1]];
+  try { return n_0(n, t, e); } finally { n.anc = oa; }
+}
+function n_0(n, t, e) {
   let i = W.bld,
     s = t * 9,
     o = i[s],
@@ -7683,7 +7862,13 @@ function n_(n, t, e) {
           base: 0,
         }));
 }
+// v6: one terrain anchor (the building centre) for the body, roof units, gables and shop fronts
 function dR(n, t, e, i, s, o, r, a, l) {
+  const k = n * 9, oa = t.anc;
+  t.anc = [W.bld[k], W.bld[k + 1]];
+  try { return dR0(n, t, e, i, s, o, r, a, l); } finally { t.anc = oa; }
+}
+function dR0(n, t, e, i, s, o, r, a, l) {
   let f = W.bld,
     u = n * 9,
     c = f[u],
@@ -8907,7 +9092,7 @@ function flyPlane(n, t) {
   } else n.y > 15 && !n.airborne && ((n.airborne = !0), xt('toast', '離陸！ Shift/Ctrl でスロットル、A/D で旋回'));
   // gear retracts above 150 m, comes down below 120 m
   (n.y > 150 && (n.gear = !1), n.y < 120 && (n.gear = !0));
-  (n.m.position.set(n.x, n.y, n.z), (n.m.rotation.order = 'YXZ'), n.m.rotation.set(n.pitch, n.yaw, n.roll), (n.alt = n.y), (n.speedKmh = n.v * 3.6));
+  (n.m.position.set(n.x, n.y + terrRoofDY(n.x, n.z, n.y), n.z), (n.m.rotation.order = 'YXZ'), n.m.rotation.set(n.pitch, n.yaw, n.roll), (n.alt = n.y), (n.speedKmh = n.v * 3.6));
   // contrails at altitude, landing lights low and slow
   if (We && We.smoke && n.y > 280 && n.v > 70 && Math.random() < t * 30)
     for (const sd of [-1, 1]) {
@@ -8943,7 +9128,7 @@ function flyHeli(n, t) {
     ((n.vx *= -0.3), (n.vz *= -0.3));
   }
   if (n.y < u.g && (n.vy < -9 || ((n.y = u.g), (n.vy = Math.max(0, n.vy)), (n.vx *= 1 - t * 3), (n.vz *= 1 - t * 3), u.g < 0))) return Pf(n);
-  (n.m.position.set(n.x, n.y, n.z),
+  (n.m.position.set(n.x, n.y + terrRoofDY(n.x, n.z, n.y), n.z),
     (n.m.rotation.order = 'YXZ'),
     n.m.rotation.set(-n.pitch * 0.6, n.yaw, n.roll * 0.6),
     (i.x = n.x),
@@ -13513,7 +13698,7 @@ function renderCars(n, t) {
       ((s.pitch = Ee(s.pitch, It(r * 0.006, -0.05, 0.05) + (s.susp || 0) * 0.2, Math.min(1, n * 6))),
         (s.roll = s.flip ? s.flip.r * s.flip.dir : Ee(s.roll, It((s.lat || 0) * 0.02, -0.07, 0.07), Math.min(1, n * 6))));
     if (
-      (Ai.position.set(s.x, s.y + (s.sink ? -s.sink * 0.8 : 0) + (s.susp || 0) + (s.flip ? (1 - Math.cos(s.flip.r)) * s.td.H * 0.5 + Math.sin(s.flip.r) * s.td.W * 0.5 : 0), s.z),
+      (Ai.position.set(s.x, s.y + (s.sink ? -s.sink * 0.8 + terrW(s.x, s.z) - terrH(s.x, s.z) : 0) + (s.susp || 0) + (s.flip ? (1 - Math.cos(s.flip.r)) * s.td.H * 0.5 + Math.sin(s.flip.r) * s.td.W * 0.5 : 0), s.z),
       Ai.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ'),
       Ai.updateMatrix(),
       o.m.setMatrixAt(s.slot, Ai.matrix),
@@ -18757,8 +18942,9 @@ vi(PL, {
   updCamera: () => updCamera,
   updFoot: () => updFoot,
 });
-var IC = `attribute vec3 aCol;attribute float aSize;uniform float uScale,uFar;varying vec3 vC;varying float vA;
-void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;float z=max(-mv.z,1.0);
+var IC = `#include <terr_pars>
+attribute vec3 aCol;attribute float aSize;uniform float uScale,uFar;varying vec3 vC;varying float vA;
+void main(){vec4 tw=modelMatrix*vec4(position,1.0);tw.y+=terrDY(tw.xyz,position.y);vec4 mv=viewMatrix*tw;gl_Position=projectionMatrix*mv;float z=max(-mv.z,1.0);
 gl_PointSize=clamp(aSize*uScale/z,0.0,200.0);vC=aCol;vA=1.0-smoothstep(uFar*0.6,uFar,z);}`,
   LC =
     'uniform float uI;varying vec3 vC;varying float vA;void main(){float d=length(gl_PointCoord-0.5)*2.0;float a=max(0.0,1.0-d);a=a*a*(0.55+0.45*a);gl_FragColor=vec4(vC*a*uI*vA,1.0);}',
@@ -18815,8 +19001,9 @@ gl_PointSize=clamp(aSize*uScale/z,0.0,200.0);vC=aCol;vA=1.0-smoothstep(uFar*0.6,
       (this.g.setDrawRange(0, this.n), (this.aP.needsUpdate = this.aC.needsUpdate = this.aS.needsUpdate = !0));
     }
   },
-  DC = `attribute vec4 aCol;attribute float aSize;uniform float uScale;varying vec4 vC;
-void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/max(-mv.z,1.0),0.0,260.0);vC=aCol;}`,
+  DC = `#include <terr_pars>
+attribute vec4 aCol;attribute float aSize;uniform float uScale;varying vec4 vC;
+void main(){vec4 tw=modelMatrix*vec4(position,1.0);tw.y+=terrDY(tw.xyz,position.y);vec4 mv=viewMatrix*tw;gl_Position=projectionMatrix*mv;gl_PointSize=clamp(aSize*uScale/max(-mv.z,1.0),0.0,260.0);vC=aCol;}`,
   NC = 'varying vec4 vC;void main(){float d=length(gl_PointCoord-0.5)*2.0;float a=smoothstep(1.0,0.25,d);gl_FragColor=vec4(vC.rgb,vC.a*a);}',
   f1 = class {
     constructor(t, e) {
@@ -20482,7 +20669,7 @@ function renderPlayer() {
   if (!hr) return;
   let n = player_P.mode === 'foot' && !(G.cam.fp && !player_P.interior),
     t = new THREE.Object3D();
-  (t.position.set(player_P.x, player_P.y + (player_P.down > 0 ? 0.12 : 0), player_P.z),
+  (t.position.set(player_P.x, player_P.y + (player_P.down > 0 ? 0.12 : 0) + (player_P.mode === 'foot' && !player_P.interior ? terrRoofDY(player_P.x, player_P.z, player_P.y) : 0), player_P.z),
     player_P.down > 0 ? t.rotation.set(-Math.PI / 2, player_P.yaw, 0, 'YXZ') : player_P.sky && !player_P.sky.open ? t.rotation.set(Math.PI * 0.42, player_P.yaw, 0, 'YXZ') : t.rotation.set(0, player_P.yaw, 0),
     t.scale.setScalar(n ? 1 : 0),
     t.updateMatrix(),
@@ -27724,7 +27911,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,
@@ -27846,9 +28033,18 @@ function oc() {
           : [P.x, P.z];
 }
 var Mr = null;
+// v6: the water follows the height field, so the plane is a grid (10 m cells near the player, coarser outwards)
+function terrWaterGeo() {
+  const K = 64, s = (k) => Math.sign(k) * (12 * Math.abs(k) + 0.0135 * Math.abs(k) ** 3), n = 2 * K + 1, P = [], U = [], I = [];
+  for (let j = -K; j <= K; j++) for (let i = -K; i <= K; i++) (P.push(s(i), 0, s(j)), U.push((s(i) + 4500) / 9e3, 1 - (s(j) + 4500) / 9e3));
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; I.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+  const g = new THREE.BufferGeometry();
+  (g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)), g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)), g.setIndex(I), g.computeVertexNormals());
+  return g;
+}
 function Vz() {
-  let t = new THREE.PlaneGeometry(9e3, 9e3, 1, 1);
-  (t.rotateX(-Math.PI / 2),
+  let t = terrWaterGeo();
+  (t.rotateX(0),
     (Mr = new THREE.Mesh(t, R.M.water)),
     (Mr.position.y = -0.35),
     (Mr.receiveShadow = !0),
@@ -28175,6 +28371,10 @@ function jz() {
       (G.settings.invertY = ge.invertY),
       (G.settings.autoCam = ge.autoCam));
   };
+  // v6: terrain on / off (takes effect at the next start: chunks are built with the heights baked in)
+  const eT = () => $t('pTerr') && ($t('pTerr').textContent = '\u5730\u5F62\uFF08\u5742\uFF09: ' + (ge.terrain !== !1 ? 'ON' : 'OFF') + (!!(ge.terrain !== !1) !== !!TERR.on ? '\uFF08\u6B21\u56DE\u8D77\u52D5\u304B\u3089\uFF09' : ''));
+  $t('pTerr') && ($t('pTerr').onclick = () => ((ge.terrain = ge.terrain === !1), Qi.set(gr, ge), eT()));
+  eT();
   (($t('pInv').onclick = () => {
     ((ge.invertY = !ge.invertY), Qi.set(gr, ge), e());
   }),

@@ -231,3 +231,39 @@ All scenarios except idle / missions (test/play/par.sh, 3 parallel browsers, 844
 8781 so a reload lost localStorage; a pause menu left open by pause_probe swallowed rail_create's taps).
 Heap after GC at the end of a group: 386–476 MB (v4.0: 383–409). Fields / industry chunks: ~6–11 MB more while in them.
 Screenshots: test/play/shots5.mjs (DSF=2).
+
+## v6.0 terrain (坂・傾斜) — 2026-12-17
+User request (v6): more realistic Tokyo / countryside visuals, slopes / underground. Proposal accepted (「開始」): order
+1 terrain -> 2 roads & buildings look -> 3 water / trees / stations / cars -> 4 underground -> 5 PLATEAU. Phase 1 done.
+- Data: GSI 10 m DEM (cyberjapandata dem_png z14, 2107 tiles, ~61 MB, not in the repo) -> tools/v6/terrain.py
+  (NaN-aware gaussian ~20 m, sampled on the game grid every 20 m; water cells filled from the banks; water surface =
+  lowest land within ~400 m, blurred inside the water only, 0.6 m below; on land the water field is 3 m under the
+  ground; road / rail polylines over water (7649 bridges) burned in as straight profiles between the banks) ->
+  data/h/PX_PZ.bin per pack: 'SHH2', i16 px, pz, u32 0, 321x321 i16 dm ground (row deltas), 321x321 i16 dm water-ground.
+  tools/v6/coarse.py -> data/h/coarse.bin (whole map, 160 m). b64parts.py -> dist/data/h/*.txt (+16.5 MB b64 gz).
+- The simulation stays FLAT (physics, AI, routes, collisions, bake / replay unchanged). Everything is lifted in the
+  vertex shader (src/v6_terr.js): THREE.ShaderChunk project_vertex / worldpos_vertex / defaultnormal_vertex patched,
+  terr_pars appended to logdepthbuf_pars_vertex. Material.prototype.onBeforeCompile is wrapped (adds the TERR.U
+  uniforms, then runs the material's own hook; customProgramCacheKey = the own hook's source).
+  Defines: NO_TERR (sky boxes), TERR_ANC (building materials: roof = height at the building centre aAn, base vertices
+  sunk min(H) - 0.8), TERR_WATER (water uses the water channel), TERR_NONORM (paint / leaf / metal / glow props).
+- Height texture: 1024x1024 RGBA16F toroidal window (20 m texels, 8x8 blocks of 128 written with raw texSubImage2D +
+  renderer.state.reset() — three's copyTextureToTexture wrote into the wrong texture after post-processing passes),
+  R ground, G water, B/A gradients; coarse 160 m texture beyond 7.5–9 km; lookups skipped beyond the far plane
+  (uTerrK2: the global prop meshes span the whole map — this saved most of the vertex cost).
+- Streamed chunks (lg -> tR / Q9, rail chunks, land layer) are cut on a 10 m (far 20 m) world grid (mtTess, no
+  T-junction cracks; skipped where the field is planar within 3 cm) and get the heights baked in on the CPU (mtBake,
+  aPre = 1 -> no texture lookup). Global meshes and dynamic objects use the shader path.
+- CPU: terrH / terrW / terrHq (undefined while not loaded) / terrSlope; packs as Int16 dm (TERR.packs, LRU > 36).
+  terrPrefetch (in tsPrefetch, focus held 4 s for teleports), terrTick (in tsTick). Render hook terrPreRender /
+  terrPostRender (Rv): camera lifted by the height at the player (+ roof offset), never inside a hill behind; boats
+  dropped to the water channel; sinking cars likewise (renderCars). terrRoofDY: the player / helicopters on roofs.
+  Sun / shadow camera lifted (E9). Anchored buildings cast shadows with terrDepthAnc().
+- Ground meets water: quay walls (4 m) along every land / water cell edge (e_).
+- Physics: gravity along the slope for moving cars (v5AfterPhys, 7.8 m/s² x rise per metre).
+- Settings: 地形（坂） ON / OFF (pTerr, ge.terrain; next start).
+- Tests: test/play/terr.mjs (spots + screenshots), perf.mjs (fps / tris at 3 views, VW/VH for a small window),
+  slope.mjs (uphill / downhill speed), dbg*.mjs; boot.mjs takes VW / VH.
+- Performance (headless software renderer, low, same views as v5.0): small window (vertex bound) 4.5–5.6 fps vs
+  4.9–6.3; 844x390 2.9–3.5 vs 4.0–4.5 (hills fill more of the screen than sky; +15 % triangles from the cuts).
+  Heap after GC +~45 MB (packs, coarse, textures).
