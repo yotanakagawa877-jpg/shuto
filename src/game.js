@@ -7498,25 +7498,30 @@ function tR(n, t) {
           }
         }
     }
-    if (K.kind === 'L' && !Bt) {
-      for (let St = Math.ceil(ct / 36) * 36; St < _W; St += 36) {
+    if ((K.kind === 'L' || (K.kind === 'B' && !K.tile)) && !Bt) {
+      // v6.1: streets without a sidewalk get a pole every 30 m standing just inside the road edge, like in Japan;
+      // secondary roads get them too (on the sidewalk by the kerb)
+      const nar = !(K.side > 0.5) && At <= 6, sp = nar ? 30 : 36, po = nar ? At - 0.35 : At + 0.5;
+      // spacing centred on the street between its junctions (short city blocks still get their poles)
+      const off = K.len < sp ? K.len / 2 : (K.len % sp) / 2 + sp / 2;
+      for (let St = off + Math.ceil((ct - off) / sp) * sp; St < _W; St += sp) {
         if (St < Dt.r + 3 || St > K.len - jt.r - 3) continue;
         let Ut = (St - ct) / (Ct || 1),
           qt = Y + (J - Y) * Ut,
           re = Q + (ft - Q) * Ut,
           j = G % 2 ? 1 : -1,
-          bt = qt - wt * j * (At + 0.5),
-          ot = re + Rt * j * (At + 0.5);
+          bt = qt - wt * j * po,
+          ot = re + Rt * j * po;
         !S0(bt, ot) ||
           Lp(bt, ot) ||
-          onRoadP(bt, ot, 0.3) ||
+          (nar ? v6OtherRoad(bt, ot, K) : onRoadP(bt, ot, 0.3)) ||
           (y.setColor(11118238).cyl(bt, 0, ot, 0.17, 11.5, 6, !0),
           addProp(bt, ot, 0.2, 11.5),
           y.setColor(7170660).box(bt, 10.6, ot, 1.7, 0.12, 0.12, Math.atan2(wt, Rt) + Math.PI / 2, {}),
           Re(St, G * 3) < 0.3 && y.setColor(8422794).cyl(bt + 0.4, 8.6, ot, 0.32, 0.9, 6, !0),
           S.push([bt - wt * j * 0.8, 7.5, ot + Rt * j * 0.8, 1, 0.85, 0.6]),
           w.setColor([1, 0.95, 0.85]).box(bt - wt * j * 0.8, 7.5, ot + Rt * j * 0.8, 0.3, 0.12, 0.5, 0, {}),
-          T.push([bt, ot, St]));
+          T.push([bt, ot, St, G]));
       }
       if (Re(G * 13, tt) < 0.12 && Ct > 12) {
         let Ut = Y + (J - Y) * 0.5,
@@ -7539,7 +7544,7 @@ function tR(n, t) {
       }
     }
   }
-  T.length > 1 && T.sort((q, G) => q[2] - G[2]);
+  T.length > 1 && T.sort((q, G) => q[3] - G[3] || q[2] - G[2]);
   for (let q of B) {
     let G = W.nodes[q];
     if (G.edges.length < 2 && G.y < 1) {
@@ -7613,6 +7618,7 @@ function tR(n, t) {
   }
   v6StopMarks([e, i, s, o], a);
   v6GuideSigns([e, i, s, o], a);
+  v6JunctionPlates([e, i, s, o], a);
   return a;
 }
 function eR(n, t, e) {
@@ -8136,7 +8142,7 @@ function xR(n) {
   for (let i = 0; i + 1 < n.length; i++) {
     let s = n[i],
       o = n[i + 1];
-    if (!(Math.hypot(s[0] - o[0], s[1] - o[1]) > 45))
+    if (s[3] === o[3] && !(Math.hypot(s[0] - o[0], s[1] - o[1]) > 45))
       for (let [r, a] of [
         [10.5, -0.6],
         [10.5, 0.6],

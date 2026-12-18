@@ -155,3 +155,64 @@ function v6GuideSigns(rc, grp) {
   }
   pm && pm.nv && grp.add(new THREE.Mesh(pm.build(), R.M.metal));
 }
+// a pole inside the edge of its own narrow street: only other roads / junction discs rule the spot out
+var _v6RN = [];
+function v6OtherRoad(x, z, own) {
+  roadsNear(x, z, 16, _v6RN);
+  for (const o of _v6RN) if (o.e !== own && o.d < o.e.hw + 0.3) return !0;
+  const A = W.nodes[own.a], B = W.nodes[own.b];
+  return (A && Math.hypot(x - A.x, z - A.z) < (A.r || 4) + 1.5) || (B && Math.hypot(x - B.x, z - B.z) < (B.r || 4) + 1.5);
+}
+// 交差点名標: a blue name plate for each approach of a signalised junction (the nearest district name; one small
+// texture per junction shared by its plates, disposed with the chunk)
+function v6NearName(x, z) {
+  let best = null, bd = 1800;
+  for (const d of W.districts || []) { const D = Math.hypot(d.x - x, d.z - z); D < bd && ((bd = D), (best = d)); }
+  return best;
+}
+function v6PlateTex(d) {
+  const c = document.createElement('canvas');
+  ((c.width = 192), (c.height = 56));
+  const g = c.getContext('2d');
+  ((g.fillStyle = '#1d4f9e'), g.fillRect(0, 0, 192, 56), (g.strokeStyle = '#fff'), (g.lineWidth = 3), g.strokeRect(3, 3, 186, 50));
+  ((g.fillStyle = '#fff'), (g.textAlign = 'center'), (g.font = 'bold 26px sans-serif'));
+  let t = d.n;
+  while (g.measureText(t).width > 176 && t.length > 2) t = t.slice(0, -1);
+  (g.fillText(t, 96, 31), (g.font = '600 11px sans-serif'), g.fillText((d.e || '').slice(0, 24), 96, 47));
+  const x = new THREE.CanvasTexture(c);
+  ((x.generateMipmaps = !1), (x.minFilter = THREE.LinearFilter), (x.colorSpace = THREE.SRGBColorSpace));
+  x.onUpdate = () => ((c.width = 1), (c.height = 1));
+  return x;
+}
+function v6JunctionPlates(rc, grp) {
+  const [x0, z0, x1, z1] = rc, seen = new Set();
+  for (const q of edgesInRect(x0, z0, x1, z1)) {
+    const e0 = W.edges[Math.floor(q / 4096)];
+    if (!e0 || e0.tile || e0.elev) continue;
+    for (const id of [e0.a, e0.b]) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const N = W.nodes[id];
+      if (!N || !N.sig || N.tile || (N.y || 0) > 0.5 || N.x < x0 || N.x >= x1 || N.z < z0 || N.z >= z1) continue;
+      const d = v6NearName(N.x, N.z);
+      if (!d) continue;
+      const m = new Mt(), pm = new Mt();
+      for (const ei of N.edges || []) {
+        const e = W.edges[ei];
+        if (!e || e.elev || e.len < 20) continue;
+        const st = e.a === id, P = e.pts, p0 = st ? P[0] : P[P.length - 1], p1 = st ? P[1] : P[P.length - 2], L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+        const dx = (p1[0] - p0[0]) / L, dz = (p1[1] - p0[1]) / L, Lx = -dz, Lz = dx, D = (N.r || 6) + 0.5;
+        // on the far-side corner as seen by the approaching driver: past the junction, at the left edge, 4.6 m up
+        const cx = N.x - dx * D + Lx * (e.hw + 0.4), cz = N.z - dz * D + Lz * (e.hw + 0.4), w = 1.7, h = 0.5, y = 4.6;
+        const hx = Lx * w / 2, hz = Lz * w / 2;
+        m.quad([cx + hx, y, cz + hz], [cx - hx, y, cz - hz], [cx - hx, y + h, cz - hz], [cx + hx, y + h, cz + hz], [dx, 0, dz], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+        // its own slim pole behind the plate (on the pavement corner)
+        onRoadP(cx - dx * 0.1, cz - dz * 0.1, 0.1) || pm.setColor(9408399).cyl(cx - dx * 0.1, 0, cz - dz * 0.1, 0.07, y + h + 0.2, 6, !0);
+      }
+      pm.nv && grp.add(new THREE.Mesh(pm.build(), R.M.metal));
+      if (!m.nv) continue;
+      const tex = v6PlateTex(d), mesh = new THREE.Mesh(m.build(), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, side: THREE.DoubleSide }));
+      ((mesh.userData.tex = tex), grp.add(mesh));
+    }
+  }
+}

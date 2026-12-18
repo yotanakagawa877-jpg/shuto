@@ -304,3 +304,14 @@ says so in a toast (test/play/autooff.mjs). Diagnostics: the first two frames lo
   the chunk through userData.tex), <= 6 per chunk. Both are built inside tR (cut and baked like the road).
 - Tests: test/play/look.mjs, look2.mjs (facade of the nearest building of a type), look3.mjs, tomare.mjs, guide.mjs.
 - Perf (software renderer, low): 3.9–5.1 fps at the 3 views (v5.0 4.0–4.5); first-frame peak 730 MB, textures +3.
+
+## v6.2 (2026-12-18) — phase 2 part 2: streets
+- Utility poles (tR, kind L and secondary B): streets without a sidewalk get a pole every 30 m just inside the road edge
+  (At - 0.35; v6OtherRoad keeps them off other roads / junction discs), roads with a sidewalk every 36 m by the kerb;
+  spacing centred on each street between its junctions (short city blocks used to get none). Wires (xR) only between
+  consecutive poles of the same street (T entries carry the edge id).
+- 交差点名標 (v6JunctionPlates): signalised nodes get a blue name plate per approach on its own slim pole at the far-left
+  corner, 4.6 m up; name = nearest district (< 1.8 km); one 192x56 texture per junction, freed with the chunk.
+- Tests: test/play/plate.mjs.
+- Boot peak (bootmem.mjs, mid): v5.0 782 MB; v6.1 / v6.2 730–930 MB between runs (the peak is during the boot chunk
+  build: dead ArrayBuffers from Mt growth / cuts / uploads waiting for the GC), GPU buffers 223–229 MB (v5.0 210).
