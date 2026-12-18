@@ -951,8 +951,23 @@ function mv() {
     for (let o = 0; o < 8; o++) ((i += (mn() - 0.5) * 40), (s += (mn() - 0.5) * 40), t.lineTo(i, s));
     t.stroke();
   }
-  for (let e = 0; e < 6; e++)
-    ((t.fillStyle = `rgba(40,40,44,${0.15 + mn() * 0.2})`), t.fillRect(mn() * 512, mn() * 512, 40 + mn() * 120, 30 + mn() * 90));
+  // v6: repairs as irregular patches with a sealed seam (no hard rectangles), lighter worn bands where tyres run
+  // (texture v runs along the road; u across, 64 px per metre, 8 m tiles), fine aggregate on top
+  for (let e = 0; e < 5; e++) {
+    const cx = mn() * 512, cy = mn() * 512, rx = 30 + mn() * 70, ry = 25 + mn() * 60, k = 9;
+    t.beginPath();
+    for (let q = 0; q <= k; q++) {
+      const a = (q / k) * Math.PI * 2, f = 0.75 + mn() * 0.35;
+      t.lineTo(cx + Math.cos(a) * rx * f, cy + Math.sin(a) * ry * f);
+    }
+    ((t.fillStyle = `rgba(38,38,42,${0.05 + mn() * 0.06})`), t.fill(), (t.strokeStyle = 'rgba(20,20,22,0.22)'), (t.lineWidth = 1.5), t.stroke());
+  }
+  for (const u of [0.18, 0.32, 0.68, 0.82]) {
+    const g = t.createLinearGradient(u * 512 - 22, 0, u * 512 + 22, 0);
+    (g.addColorStop(0, 'rgba(120,120,124,0)'), g.addColorStop(0.5, 'rgba(120,120,124,0.07)'), g.addColorStop(1, 'rgba(120,120,124,0)'));
+    ((t.fillStyle = g), t.fillRect(u * 512 - 22, 0, 44, 512));
+  }
+  for (let e = 0; e < 5e3; e++) ((t.fillStyle = mn() < 0.5 ? 'rgba(15,15,18,0.35)' : 'rgba(150,150,155,0.25)'), t.fillRect(mn() * 512, mn() * 512, 1, 1));
   return Fe(n);
 }
 function xv() {
@@ -1637,6 +1652,9 @@ if(abs(vWN.y)<0.5){
  else if(st<3.5) w=step(0.36,f.y)*step(f.y,0.9)*step(0.04,f.x);
  else if(st<4.5) w=step(0.06,f.x)*step(0.08,f.y);
  else w=step(0.1,f.x)*step(f.x,0.9)*step(0.3,f.y)*step(f.y,0.85);
+ // v6: pattern size on screen -> far facades fade to their average (no moiré on towers)
+ float px=max(fwidth(vF.x),fwidth(vF.y)),det=1.0-smoothstep(0.07,0.22,px);
+ w=mix(0.4,w,1.0-smoothstep(0.35,0.9,px/min(ww,fh)*2.6));
  float gf=1.0-step(1.0,id.y);
  if(st>4.5&&st<5.5)gf=1.0-step(1.0,vF.y/4.2);
  float r=bh(id+vec2(sd*13.1,sd*7.3));
@@ -1650,8 +1668,68 @@ if(abs(vWN.y)<0.5){
  bEm+=w*lit*wc*uNight*(0.5+0.4*bh(id*1.7+sd));
  bEm+=gf*w*vec3(1.0,0.9,0.75)*(0.05+0.7*uNight)*step(0.5,st)*step(st,3.5);
  if(st>0.5&&st<1.5){float par=step(f.y,0.32)*(1.0-gf);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.12+0.03,par);diffuseColor.rgb*=1.0-0.28*step(0.32,f.y)*step(f.y,0.38)*(1.0-gf);diffuseColor.rgb*=1.0-0.35*par*step(f.x,0.035);w*=1.0-par;}
+ // ---- v6 facade detail (procedural, no textures)
+ float fl=fract(vF.y/fh),flid=floor(vF.y/fh),ab=1.0-gf;
+ float hs=bh(vec2(sd*3.7,sd*1.3));
+ // floor slab line, weathering streaks, grime at the foot of the wall
+ diffuseColor.rgb*=1.0-0.09*(1.0-step(0.035,fl))*ab*(1.0-w)*det;
+ float colx=floor(vF.x*0.9+sd*5.0);
+ diffuseColor.rgb*=1.0-(0.05+0.05*hs)*step(0.72,bh(vec2(colx,sd)))*(1.0-w)*smoothstep(0.0,6.0,vF.y)*(0.4+0.6*det);
+ diffuseColor.rgb*=0.86+0.14*smoothstep(0.0,1.2,vF.y);
+ if(st<0.5){
+  // houses: siding boards, white window frames
+  diffuseColor.rgb*=1.0-0.06*step(fract(vF.y*4.0),0.14)*(1.0-w)*det;
+  float fr=(step(0.21,f.x)-step(0.25,f.x)+step(0.75,f.x)-step(0.79,f.x))*step(0.31,f.y)*step(f.y,0.84)+(step(0.31,f.y)-step(0.35,f.y)+step(0.8,f.y)-step(0.84,f.y))*step(0.21,f.x)*step(f.x,0.79);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.86,0.86,0.84),clamp(fr,0.0,1.0)*0.85*det);
+ }else if(st<1.5){
+  // apartments: balcony slabs with a shadow under them, dividers, AC units and some laundry
+  float bal=step(f.y,0.32)*ab,u2=fract(vF.x/(ww*2.0)),uid=floor(vF.x/(ww*2.0));
+  // light balcony walls in front, the recessed wall behind them in shade
+  diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.86,0.86,0.83),vec3(0.78,0.74,0.66),step(0.6,hs)),bal*0.55);
+  diffuseColor.rgb*=1.0-0.22*step(0.32,f.y)*ab*(1.0-w);
+  diffuseColor.rgb*=1.0-0.18*step(0.32,f.y)*step(f.y,0.42)*ab;
+  diffuseColor.rgb*=1.0-0.3*step(u2,0.025)*ab*det;
+  float rr=bh(vec2(uid,flid)+sd);
+  float ac=bal*step(0.62,u2)*step(u2,0.84)*step(0.05,f.y)*step(f.y,0.26)*step(0.35,rr)*det;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.8,0.8,0.78)-0.25*step(length(vec2((u2-0.73)*3.0,(f.y-0.155)*1.7)),0.07),ac);
+  float ld=step(rr,0.18)*step(0.32,f.y)*step(f.y,0.55)*step(0.15,u2)*step(u2,0.5)*ab*(1.0-uNight);
+  vec3 lc=mix(vec3(0.9,0.9,0.86),vec3(0.55,0.68,0.85),step(0.5,bh(vec2(uid,flid*1.3))));
+  diffuseColor.rgb=mix(diffuseColor.rgb,lc,ld*step(0.3,fract(vF.x*2.6))*det);
+  // the stairwell at one end is lit at night
+  bEm+=step(vF.x,1.3)*step(0.4,fl)*step(fl,0.8)*ab*vec3(0.75,0.85,1.0)*uNight*0.6;
+ }else if(st<2.5){
+  // mixed-use (雑居ビル): a stack of shop signs up one corner, lit at night
+  if(hs<0.55){
+   float sx=vF.x-0.35;
+   float on=step(0.0,sx)*step(sx,1.1)*step(1.0,flid)*step(0.08,fl)*step(fl,0.94);
+   float pi=bh(vec2(flid,sd*9.1));
+   vec3 sc=pi<0.25?vec3(0.92,0.18,0.16):pi<0.45?vec3(0.98,0.85,0.2):pi<0.62?vec3(0.15,0.45,0.85):pi<0.8?vec3(0.95,0.95,0.92):vec3(0.2,0.65,0.35);
+   float txt=step(0.3,fract(fl*5.0))*step(fract(fl*5.0),0.7)*step(0.25,fract(sx))*step(fract(sx),0.75)*step(0.5,bh(vec2(floor(fl*5.0),flid+sd)));
+   vec3 col=mix(sc,sc*0.25,txt*det);
+   diffuseColor.rgb=mix(diffuseColor.rgb,col,on);
+   bEm+=on*col*uNight*0.85;
+   gWin*=1.0-on;
+  }
+  diffuseColor.rgb*=1.0-0.12*step(0.86,fract(vF.x/7.3+sd))*ab;
+ }else if(st<3.5){
+  // offices: mullions across the ribbon windows, spandrel panels
+  float mu=step(fract(vF.x/1.5),0.07)*w*det;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.55,0.57,0.6),mu);
+  gWin*=1.0-mu;
+ }else if(st<4.5){
+  // towers: vertical fins on the curtain wall
+  float fin=step(fract(vF.x/1.2),0.06)*det;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.72,0.75,0.78),fin*0.8);
+  gWin*=1.0-fin*0.8;
+ }
  diffuseColor.rgb*=0.7+0.3*smoothstep(0.0,10.0,vF.y);
-}else{diffuseColor.rgb*=0.62;}
+}else{
+ // roofs: concrete slabs on a 1 m grid, darker patches (equipment, stains)
+ vec2 rp=vF*6.0;
+ float g1=(step(fract(rp.x),0.04)+step(fract(rp.y),0.04))*(1.0-smoothstep(0.012,0.04,max(fwidth(vF.x),fwidth(vF.y))));
+ float pt=bh(floor(rp/3.0)+sd);
+ diffuseColor.rgb*=0.62*(1.0-0.06*clamp(g1,0.0,1.0))*(0.92+0.1*pt)*(1.0-0.12*step(0.86,pt));
+}
 }`,
           )
           .replace(
@@ -7533,6 +7611,8 @@ function tR(n, t) {
     let q = aR(D, a);
     a.add(q);
   }
+  v6StopMarks([e, i, s, o], a);
+  v6GuideSigns([e, i, s, o], a);
   return a;
 }
 function eR(n, t, e) {

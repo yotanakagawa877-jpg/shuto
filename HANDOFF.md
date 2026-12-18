@@ -288,3 +288,19 @@ Safety net: zn.terr records whether the terrain was on; when the previous start 
 seconds with the terrain on, the next start turns it off once (shuto.terrAuto = that start's id), saves the setting and
 says so in a toast (test/play/autooff.mjs). Diagnostics: the first two frames log 「描画前（地形 ON/OFF）」 and
 「描画後（シェーダ n）」 so a new report shows whether it stops in the simulation, the shader compile or the draw.
+
+## v6.1 (2026-12-18) — phase 2 part 1: buildings and roads look
+- Building shader (Ev, procedural, no textures): floor slab lines, weathering streaks, grime at the foot; houses: siding
+  and white window frames; apartments: light balcony walls with the recessed wall in shade, unit dividers, AC units,
+  laundry by day, lit stairwell at night; mixed-use (雑居ビル, ~55 %): a stack of shop signs up one corner (5 colours,
+  lettering, lit at night); offices: mullions; towers: fins; roofs: slab grid and patches. Anti-aliasing: fwidth of the
+  facade coordinates fades fine detail (det) and the window grid to its average far away -> no moiré on towers.
+- Asphalt texture (mv): irregular low-contrast repairs with seams, tyre-worn bands, fine aggregate (no squares).
+- src/v6_road.js: 「止まれ」 + stop line where a small street (tile edge, hw <= 4.2) meets a main-network node or a
+  street >= 1.4 m wider without signals (left lane on two-way streets; text 5.2 m long, 止 nearest the line; one
+  128x384 canvas texture, alphaTest). 青看板: before crossings with >= 3 major ends (kind A / B), one per approach over
+  the left lanes, 80 / 55 m out: destinations = W.districts within ~25° of each road's direction, 1.2–14 km (rank,
+  distance); straight / left / right arrows; 256x128 canvas per sign (no mipmaps, canvas freed after upload, disposed with
+  the chunk through userData.tex), <= 6 per chunk. Both are built inside tR (cut and baked like the road).
+- Tests: test/play/look.mjs, look2.mjs (facade of the nearest building of a type), look3.mjs, tomare.mjs, guide.mjs.
+- Perf (software renderer, low): 3.9–5.1 fps at the 3 views (v5.0 4.0–4.5); first-frame peak 730 MB, textures +3.
