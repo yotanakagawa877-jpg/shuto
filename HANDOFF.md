@@ -315,3 +315,23 @@ says so in a toast (test/play/autooff.mjs). Diagnostics: the first two frames lo
 - Tests: test/play/plate.mjs.
 - Boot peak (bootmem.mjs, mid): v5.0 782 MB; v6.1 / v6.2 730–930 MB between runs (the peak is during the boot chunk
   build: dead ArrayBuffers from Mt growth / cuts / uploads waiting for the GC), GPU buffers 223–229 MB (v5.0 210).
+
+## v6.3 (2026-12-18) — phase 3 part 1: road markings, real tunnels
+- Markings (zp): ground lines are cut where they would lie on another road's carriageway at the same height
+  (v6MarkNear pre-check, then 1.5 m pieces through v6OnOther) -> no yellow / white lines across a crossing road at
+  shallow merges or along parallel roads.
+- Tunnels: tools/v6/tunnels.py (osmium; kanto.osm.pbf from download.openstreetmap.fr, ~600 MB, not in the repo; the
+  tunnel ways are cached next to the output) matches OSM highway tunnel=yes ways to the global edges by road class
+  (motorway -> X / R, trunk / primary -> A, secondary -> B, tertiary -> L; a surface road over a tunnel is not taken)
+  and distance (< 7 m, runs >= 40 m) -> world.json "tun" {edge: [[s0, s1], ...]} (1305 edges, 342 km incl. C2 山手トンネル,
+  外環, 圏央道, 湾岸 tunnels, 築地虎ノ門, 環八 underpasses ...). data/tunnels_osm.json keeps the raw match.
+- src/v6_tun.js: edgeY wraps edgeY0; inside a range the road runs at max(-12, -7 - 5.5 % x distance from the portal),
+  outside at -7 + 5.5 % x distance (open cut) until it meets its normal height; junction depths relaxed over the graph
+  (TUN.nd, node.y set) so neighbouring edges ramp continuously. Such edges become elev (physics / AI use edgeY);
+  onRoadP0 still treats their at-grade parts as ground roads (placement + start-up replay unchanged).
+  tR: tunnel segments go the deck path; v6TunSeg adds the covered tube (walls, ceiling, lights every 12 m, dark tint)
+  or the open cut (retaining walls with coping, a paved 7.5 m border at ground level, not over water) and portal head
+  walls; junction discs at depth; lamps / pillars skipped below ground. Ground holes: TUN.holes (4 m keys) -> e_ skips
+  those cells; the water field is kept 30 m down around cuts (TUN.wk in terrWriteBlock). Camera: stays between road and
+  ceiling below ground, no terrain lift. Far chunks draw tunnel roads at depth.
+- Tests: test/play/tunnel.mjs (drive inside C2, portals), xline.mjs (line crossings, old vs new), air.mjs, jn.mjs.

@@ -53,7 +53,7 @@ window.T = (() => {
       }
       if (P.mode === 'car' && c && !c.sink && !c.dead) {
         const gy = T.gy(c.x, c.z, c.y + 2);
-        if (fin(gy) && c.y < gy - 2) { T._cu = (T._cu || 0) + 1; if (T._cu === 30) T.note('car-below-ground', `y ${c.y.toFixed(1)} ground ${gy.toFixed(1)}`); } else T._cu = 0;
+        if (fin(gy) && c.y < gy - 2 && !g.X.surfaceAt(c.x, c.z, c.y)) { T._cu = (T._cu || 0) + 1; if (T._cu === 30) T.note('car-below-ground', `y ${c.y.toFixed(1)} ground ${gy.toFixed(1)}`); } else T._cu = 0;
       }
       if (!P.interior && !P.air && !P.sky && (P.y < -60 || P.y > 3000)) { if (!T._oob) T.note('y-out-of-range', P.y.toFixed(1)); T._oob = 1; }
     },

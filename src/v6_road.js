@@ -216,3 +216,18 @@ function v6JunctionPlates(rc, grp) {
     }
   }
 }
+// ---- markings vs other roads: is any other ground road close to this marking segment? (cheap pre-check)
+var _v6MN = [];
+function v6MarkNear(own, x1, z1, x2, z2, off, y = 0) {
+  const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, R = Math.hypot(x2 - x1, z2 - z1) / 2 + off + 2;
+  roadsNear(cx, cz, R + 14, _v6MN);
+  for (const o of _v6MN) if (o.e !== own && Math.abs((o.e.elev ? edgeY(o.e, o.s) : 0.05) - y) < 1.5 && o.d < R + o.e.hw) return !0;
+  return !1;
+}
+// is (x, z) on another ground road's carriageway (not the own edge)?
+var _v6MO = [];
+function v6OnOther(own, x, z, y = 0) {
+  roadsNear(x, z, 14, _v6MO);
+  for (const o of _v6MO) if (o.e !== own && Math.abs((o.e.elev ? edgeY(o.e, o.s) : 0.05) - y) < 1.5 && o.d < o.e.hw - 0.15) return !0;
+  return !1;
+}

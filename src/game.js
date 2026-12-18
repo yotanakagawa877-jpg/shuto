@@ -3252,6 +3252,7 @@ function initWorld(n, t) {
       };
     })),
     W.ext && W.ext.districts && W.districts.push(...W.ext.districts.map(([c, h, x, m, k]) => ({ n: c, e: h, x, z: m, ext: k }))),
+    v6TunInit(n.tun),
     (W.sites = n.sites || []),
     (W.landmarks = {}));
   for (let c in Mf) {
@@ -3399,7 +3400,7 @@ function yProfile(n, t, peak) {
   const sm = (u) => u * u * (3 - 2 * u);
   return t < l1 ? a + (peak - a) * sm(t / (l1 || 1)) : t > L - l2 ? b + (peak - b) * sm((L - t) / (l2 || 1)) : peak;
 }
-function edgeY(n, t) {
+function edgeY0(n, t) {
   if (n.kind === 'X') {
     let e = edgePos(n, t);
     if (n.ya === C9 && n.yb === C9 && !n.top) return W2(e.x, e.z);
@@ -5754,7 +5755,7 @@ function onRoadP0(x, z, r) {
   roadsNear(x, z, r + 16, ORQ);
   for (const o of ORQ) {
     const e = o.e;
-    if (e.elev || e.dead) continue;
+    if ((e.elev && !(e.tunP && Math.abs(edgeY(e, o.s)) < 0.5)) || e.dead) continue;
     if (o.d < e.hw + r) return !0;
     for (const ni of [e.a, e.b]) {
       const N = W.nodes[ni];
@@ -7180,8 +7181,8 @@ function Q9(n, t) {
       M = (p + m) / 2,
       y = (x + g) / 2;
     if (M < e || M >= e + un || y < i || y >= i + un) continue;
-    let _ = h.kind === 'X' ? edgeY(h, h.cum[d]) : 0.06,
-      v = h.kind === 'X' ? edgeY(h, h.cum[d + 1]) : 0.06;
+    let _ = h.kind === 'X' || h.tunP ? edgeY(h, h.cum[d]) : 0.06,
+      v = h.kind === 'X' || h.tunP ? edgeY(h, h.cum[d + 1]) : 0.06;
     f.ribbon(p, x, m, g, h.hw, h.hw, _, v);
   }
   return (f.count && s.add(new THREE.Mesh(f.build(), R.M.road)), s);
@@ -7293,6 +7294,7 @@ function tR(n, t) {
     D = [],
     O = new Mt();
   e_(l, f, e, i, Je);
+  const v6T = {};
   let U = edgesInRect(e, i, s, o),
     B = new Set();
   for (let q of U) {
@@ -7314,7 +7316,7 @@ function tR(n, t) {
       jt = W.nodes[K.b],
       Jt = Math.max(0, Dt.r + 1 - ct),
       X = Math.max(0, jt.r + 1 - (K.len - _W)),
-      I = K.kind === 'X' || K.kind === 'R',
+      I = K.kind === 'X' || K.kind === 'R' || (K.tunP && Math.min(edgeY(K, ct), edgeY(K, _W)) < -0.25),
       st = I ? edgeY(K, ct) : 0.04,
       pt = I ? edgeY(K, _W) : 0.04,
       ht = (St, Ut, qt, re, j) => [St + qt[0] * re, j, Ut + qt[1] * re];
@@ -7335,6 +7337,7 @@ function tR(n, t) {
       I)
     ) {
       v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
+      K.tunP && v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, v6T);
       for (let Ut of [-1, 1]) {
         // v3.5: the parapet is cut into ~5 m pieces and every piece that would stand on another deck at the same height
         // (a ramp merging into / leaving the main line) is left out — no walls running through the carriageway
@@ -7395,7 +7398,7 @@ function tR(n, t) {
         for (let Ut of [-1, 1]) zp(p, K, tt, Y, Q, J, ft, yt, zt, (Ut * At) / 2, st + 0.03, pt + 0.03, 15790312, 0.12, 'dash');
       }
       for (let Ut of [-1, 1]) zp(p, K, tt, Y, Q, J, ft, yt, zt, Ut * (At - 0.6), st + 0.03, pt + 0.03, 15790312, 0.15, 'solid');
-      if (tt % 2 === 0)
+      if (tt % 2 === 0 && Math.min(st, pt) > -0.3)
         for (let Ut of [-1, 1]) {
           let re = Y + (J - Y) * 0.5 + yt[0] * Ut * (At + 0.2),
             j = Q + (ft - Q) * 0.5 + yt[1] * Ut * (At + 0.2);
@@ -7547,6 +7550,11 @@ function tR(n, t) {
   T.length > 1 && T.sort((q, G) => q[3] - G[3] || q[2] - G[2]);
   for (let q of B) {
     let G = W.nodes[q];
+    // v6.3: a junction inside a tunnel / open cut: the floor at its depth, nothing on the surface
+    if (G.y < -1) {
+      c.disc(G.x, G.y, G.z, G.r - 1, 16);
+      continue;
+    }
     if (G.edges.length < 2 && G.y < 1) {
       u.disc(G.x, 0.045, G.z, G.r - 0.5, 12);
       continue;
@@ -7616,6 +7624,7 @@ function tR(n, t) {
     let q = aR(D, a);
     a.add(q);
   }
+  v6TunFinish(v6T, a);
   v6StopMarks([e, i, s, o], a);
   v6GuideSigns([e, i, s, o], a);
   v6JunctionPlates([e, i, s, o], a);
@@ -7712,8 +7721,24 @@ function zp(n, t, e, i, s, o, r, a, l, f, u, c, h, d, p, x) {
         [0, 1, 0],
       );
     };
+  // v6.3: ground markings stop where they would lie on another road's carriageway (shallow merges, parallel roads)
+  const ck = u < 1 && c < 1 && v6MarkNear(t, i, s, o, r, Math.abs(f) + d, (u + c) / 2);
+  const M2 = ck
+    ? (b, w) => {
+        const L = (w - b) * m, k = Math.max(1, Math.ceil(L / 1.5));
+        let r0 = -1;
+        for (let q = 0; q <= k; q++) {
+          let free = !1;
+          if (q < k) {
+            const tm = b + ((w - b) * (q + 0.5)) / k, nx = -(r - s) / m, nz = (o - i) / m;
+            free = !v6OnOther(t, i + (o - i) * tm + nx * f, s + (r - s) * tm + nz * f, u + (c - u) * tm);
+          }
+          free ? r0 < 0 && (r0 = q) : (r0 >= 0 && M(b + ((w - b) * r0) / k, b + ((w - b) * q) / k), (r0 = -1));
+        }
+      }
+    : M;
   if (p === 'solid') {
-    M(0, 1);
+    M2(0, 1);
     return;
   }
   let y = 10,
@@ -7722,7 +7747,7 @@ function zp(n, t, e, i, s, o, r, a, l, f, u, c, h, d, p, x) {
   for (; v < g + m; v += y) {
     let b = Math.max(v, g),
       w = Math.min(v + _, g + m);
-    w > b && M((b - g) / m, (w - g) / m);
+    w > b && M2((b - g) / m, (w - g) / m);
   }
 }
 function oR(n, t, e, i, s, o) {
@@ -7858,7 +7883,7 @@ function e_(n, t, e, i, s) {
           ));
       };
     for (let f = e; f < e + un; f += s) {
-      let u = maskQ(f + s / 2, o + s / 2);
+      let u = v6Hole(f + s / 2, o + s / 2) ? -1 : maskQ(f + s / 2, o + s / 2);
       u !== a && (l(f), (r = f), (a = u));
     }
     l(e + un);
@@ -20733,7 +20758,8 @@ function updCamera(n) {
       const veh = player_P.mode === 'car' || player_P.mode === 'ride';
       ((d = i + (d - i) * _), (x = o + (x - o) * _), (p = veh ? Math.max(s + (p - s) * _, s + 0.6 + (1 - _) * 1.2) : s + (p - s) * _));
     }
-    p = Math.max(p, player_P.y > 3 ? 0.4 : 0.6);
+    // v6.3: in a tunnel the camera stays between the road and the tube's ceiling
+    p = s < -0.5 ? Math.min(Math.max(p, s - 0.6), s + 4.4) : Math.max(p, player_P.y > 3 ? 0.4 : 0.6);
   }
   if (player_P.interior) {
     let y = player_P.interior;
@@ -28001,7 +28027,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,

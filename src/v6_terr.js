@@ -235,6 +235,8 @@ function terrWriteBlock(gi, gj) {
     for (let i = -1; i <= B; i++) {
       let h = terrAt(i0 + i, j0 + j, !1), w = terrAt(i0 + i, j0 + j, !0);
       h === void 0 && ((miss = !0), (h = w = 0));
+      // v6.3: keep the water plane well below open road cuts (it would show at the bottom of the cut)
+      TUN.wk && TUN.wk.size && TUN.wk.has((i0 + i) * 8192 + j0 + j) && (w = h - 30);
       const k = ((j + 1) * B2 + i + 1) * 2;
       ((buf[k] = h), (buf[k + 1] = w));
     }
@@ -344,8 +346,8 @@ function terrPreRender() {
   TERR.cam = [c.position.x, c.position.y, c.position.z];
   TERR.U.uTerrK2.value.x = (c.far * 1.05 + 200) ** 2;
   let y = c.position.y + hf;
-  // the camera never ends up inside a hill behind the player
-  const lift = hc + 0.7 - y;
+  // the camera never ends up inside a hill behind the player (in a tunnel it is meant to be below the ground)
+  const lift = TERR.cam[1] < -0.5 ? 0 : hc + 0.7 - y;
   lift > 0 && (y += lift);
   c.position.y = y;
   if (lift > 0) {
