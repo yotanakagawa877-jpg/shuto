@@ -335,3 +335,29 @@ says so in a toast (test/play/autooff.mjs). Diagnostics: the first two frames lo
   those cells; the water field is kept 30 m down around cuts (TUN.wk in terrWriteBlock). Camera: stays between road and
   ceiling below ground, no terrain lift. Far chunks draw tunnel roads at depth.
 - Tests: test/play/tunnel.mjs (drive inside C2, portals), xline.mjs (line crossings, old vs new), air.mjs, jn.mjs.
+
+## v6.4 (2026-12-21) — phase 3 part 2: water, trees, stations, cars
+- Water (src/v6_water.js, fragment shader only): the wave normal map sampled at 37 m / 13.7 m (rotated) / 5.3 m moving in
+  different directions plus a 233 m swell, faded with distance (no 50 m tiling grid); the built-in environment reflection
+  is cut to 30 % (rivers were milky) and replaced by a Fresnel mix towards the fog (horizon) colour, <= 32 %; shallow
+  tint and lapping foam where the 20 m height field turns to land (surface - water > 1 m), foam only at a real bank
+  (land gradient within 12 m), within 900 m. Base colour a little greener (Wz). W6 uniforms ticked in Wz.
+- Trees (src/v6_tree.js): ag() picks a species for generic street / park trees (street: 30 % イチョウ, 20 % ケヤキ,
+  15 % サクラ, rest evergreen; park: 18 / 12 / 6 %): ginkgo narrow and tall, zelkova wide on a taller trunk, cherry wide
+  and low. Real date (localStorage shuto.season = 'M-D' overrides; boot.mjs SEASON=M-D): サクラ pink 3/24-4/8, red
+  10/20-11/30, bare 12/1-3/23; イチョウ yellow 11/5-12/12, bare 12/13-3/31; ケヤキ brown 11/1-12/5, bare 12/6-4/4. Bare
+  trees = 6 three-sided branches + a small grey-brown twig mass (about the same triangle count as a leafy tree). The
+  いちょう並木 (xC) follows the ginkgo season. Leaf material: world-space value-noise clumps, faded by 220 m.
+- Stations (H9): ホームドア on surface JR / private platforms (kind el, not shinkansen): 3.9 m panels with a line-colour
+  top and a post, 2 m openings per 6 m. 発車標 over each platform side at the centre (sign atlas entry {board: [type,
+  destination, colour]}: 先発 / 次発, LED style; loop lines 外回り / 内回り, otherwise the terminus of that direction).
+- Cars (src/v6_car.js): number plates from a 1024 x 256 atlas (4 kinds x 8 numbers: 自家用 white, 事業用 green for taxi /
+  truck / bus / delivery, 軽 yellow, 軽事業用 black); car material id 8, the column = gl_InstanceID mod 8, faint glow at
+  night. Trucks got a rear plate. Taxi: 行灯 on a dark base, red 空車 light in the windscreen corner.
+- Not done: gore (導流帯) markings at ramp merges — the ramps overlap the main deck near the node, a proper nose needs the
+  ramp geometry reworked.
+- Tests: test/play/trees.mjs (street-level look along a road kind), plat.mjs (platform view), carplate.mjs (front /
+  rear of car types); air.mjs for the water.
+- Checks: drive, expressway, taxi, saveload, train, bus, street_traffic, police_car, suburb_drive, npc_basic, memstream,
+  streamdrive, car_barrier: 0 console errors / freezes; fly 43 s alone (timed out only under the 4-browser load).
+  bootmem (mid): peak 828 MB, GPU buffers 226 MB, textures 108.

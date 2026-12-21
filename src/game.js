@@ -1554,6 +1554,7 @@ roughnessFactor=mix(roughnessFactor,0.18,uRain);`,
       roughness: 0.9,
       flatShading: !0,
     })),
+    v6LeafMat(n.leaf),
     (n.glow = new THREE.MeshBasicMaterial({
       vertexColors: !0,
       toneMapped: !1,
@@ -1589,6 +1590,7 @@ roughnessFactor=mix(roughnessFactor,0.18,uRain);`,
       normalScale: new THREE.Vector2(0.35, 0.35),
     })),
     terrMatDefine(n.water, 'TERR_WATER'),
+    v6WaterMat(n.water),
     n.water.normalMap.repeat.set(160, 160),
     (n.building = Ev(!1)),
     (n.buildingFar = Ev(!0)),
@@ -5790,6 +5792,13 @@ function H9(n, t, e, i, s, o, r, a) {
           (s.setColor(10134443).box(E + y * 0.3 * w, b + 3.6, C + _ * 0.3 * w, 6.4, 0.18, c + 1.2, v, {}),
           Math.round(M) % 18 < 6 && i.setColor(9212826).box(E + y * (c / 2 - 0.4) * w, b, C + _ * (c / 2 - 0.4) * w, 0.18, 3.6, 0.18, v, {}),
           Math.round(M) % 24 < 6 && r.push([E, b + 3.3, C, 0.92, 0.96, 1])));
+      // v6.4: ホームドア (JR / private surface lines): waist-high panels along the edge, a 2 m opening per 6 m
+      if (n.kind === 'el' && !n.shin) {
+        const ex = E - y * (c / 2 - 0.55) * w, ez = C - _ * (c / 2 - 0.55) * w;
+        (s.setColor(14214370).box(ex, b, ez, 3.9, 1.22, 0.16, v, {}),
+          o.setColor(new THREE.Color(n.color).toArray()).box(ex, b + 1.22, ez, 3.9, 0.12, 0.2, v, {}),
+          i.setColor(9212826).box(ex + oe.dx * 2.0, b, ez + oe.dz * 2.0, 0.12, 1.36, 0.24, v, {}));
+      }
     }
   }
   railPos(n, u, oe);
@@ -5810,6 +5819,17 @@ function H9(n, t, e, i, s, o, r, a) {
         nz: -p * M,
         station: [t.ja, t.en, m, n.color],
       });
+  // v6.4: 発車標 hanging from the canopy over each platform (towards each end of the line)
+  if (n.kind !== 'tram' && n.st.length > 1)
+    for (const M of [-1, 1]) {
+      if (t.skip && t.skip[M]) continue;
+      const k = n.st.indexOf(t), dst = n.loop ? (M > 0 ? '\u5916\u56DE\u308A' : '\u5185\u56DE\u308A') : (M > 0 ? n.st[n.st.length - 1] : n.st[0]).ja + '\u65B9\u9762';
+      if (!n.loop && ((M > 0 && k === n.st.length - 1) || (M < 0 && k === 0))) continue;
+      const bx = oe.x + d * h * M, bz = oe.z + p * h * M;
+      (i.setColor(9212826).box(bx - oe.dx * 0.8, g + 3.05, bz - oe.dz * 0.8, 0.06, 0.6, 0.06, x, {}),
+        i.box(bx + oe.dx * 0.8, g + 3.05, bz + oe.dz * 0.8, 0.06, 0.6, 0.06, x, {}),
+        a.push({ x: bx, y: g + 2.75, z: bz, w: 2.2, h: 0.55, nx: oe.dx, nz: oe.dz, both: 1, board: [n.shin ? '\u65B0\u5E79\u7DDA' : n.kind === 'sub' ? '\u5404\u505C' : '\u666E\u901A', dst, n.color] }));
+    }
   if (n.kind !== 'tram' && !(t.complex && t.complex.big) && !t.near) {
     let M = oe.x + d * (n.kind === 'mono', 0),
       y = oe.z;
@@ -7239,7 +7259,7 @@ function xsDecor(x0, z0, x1, z1, road, mark, grass, ground, trunk, leaf) {
           for (let q = 0; q < nT; q++) {
             const lx = (shash(Math.round(bx) + q * 17, Math.round(bz)) - 0.5) * (hs * 2 - 30), lz = (shash(Math.round(bx), Math.round(bz) + q * 23) - 0.5) * (hs * 2 - 30);
             const p = P(lx, lz, 0);
-            treeBlocked(p[0], p[2]) || ag(trunk, leaf, p[0], p[2], 0.8 + shash(q, Math.round(bx)) * 0.5, null);
+            treeBlocked(p[0], p[2]) || ag(trunk, leaf, p[0], p[2], 0.8 + shash(q, Math.round(bx)) * 0.5, null, !1, 1);
           }
         }
       }
@@ -7497,7 +7517,7 @@ function tR(n, t) {
           for (let j of [-1, 1]) {
             let bt = qt - wt * j * (At + ne - 1.1),
               ot = re + Rt * j * (At + ne - 1.1);
-            S0(bt, ot) && Re(St * 7, j + G) < 0.85 * R.Q.trees && ag(M, _, bt, ot, 0.9 + Re(St, G) * 0.4, Re(G, St) < 0.15 ? 13152826 : null);
+            S0(bt, ot) && Re(St * 7, j + G) < 0.85 * R.Q.trees && ag(M, _, bt, ot, 0.9 + Re(St, G) * 0.4, Re(G, St) < 0.15 ? 13152826 : null, !1, 1);
           }
         }
     }
@@ -7908,23 +7928,31 @@ function e_(n, t, e, i, s) {
 }
 var fR = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(),
   bo = fR.attributes.position.array;
-function ag(n, t, e, i, s, o, r) {
+function ag(n, t, e, i, s, o, r, st) {
   if (onRoadP(e, i, 0.5)) return;
-  let a = (2.6 + Re(e, i) * 1.2) * s;
-  (n.setColor(5981750).cyl(e, 0.15, i, 0.16 * s, a, 6, !1), addProp(e, i, 0.22 * s, a));
-  let l = o ?? [4156206, 4946483, 3563306, 5603128, 3101991][Math.floor(Re(i, e) * 5)],
+  // v6.4: species (イチョウ / ケヤキ / サクラ / evergreen) and the season
+  const sp = o == null && !r ? v6TreeSp(e, i, st) : o === 13152826 ? 1 : 0, se = sp ? v6TreeSeason(sp) : null;
+  let a = (2.6 + Re(e, i) * 1.2) * s * (sp === 1 ? 1.15 : sp === 2 ? 1.3 : sp === 3 ? 0.8 : 1);
+  (n.setColor(sp === 3 ? 4864300 : 5981750).cyl(e, 0.15, i, (sp === 2 ? 0.2 : 0.16) * s, a, 6, !1), addProp(e, i, 0.22 * s, a));
+  let l = se || (o ?? [4156206, 4946483, 3563306, 5603128, 3101991][Math.floor(Re(i, e) * 5)]),
     f = new THREE.Color(l),
-    u = (r ? 3 : 2.2) * s,
-    c = (r ? 1.3 : 1.9) * s,
+    u = (r ? 3 : 2.2) * s * (sp === 1 ? 0.72 : sp === 2 ? 1.3 : sp === 3 ? 1.38 : 1),
+    c = (r ? 1.3 : 1.9) * s * (sp === 1 ? 1.55 : sp === 3 ? 0.78 : 1),
     h = 0.15 + a + c * 0.55,
     d =
       r || R.Q.trees < 1
         ? [[0, 0, 0, 1]]
-        : [
-            [0, 0, 0, 1],
-            [0.45, 0.35, 0.2, 0.7],
-            [-0.4, 0.25, -0.3, 0.72],
-          ];
+        : sp === 1
+          ? [
+              [0, 0, 0, 1],
+              [0.08, 0.7, -0.05, 0.6],
+            ]
+          : [
+              [0, 0, 0, 1],
+              [0.45, 0.35, 0.2, 0.7],
+              [-0.4, 0.25, -0.3, 0.72],
+            ];
+  if (se === 0) return v6BareTree(n, t, e, i, a + 0.15, u, c * 1.6, s);
   for (let [p, x, m, g] of d) {
     let M = 0.82 + Re(e * 2 + p, i + m) * 0.32;
     t.setColor([f.r * M, f.g * M, f.b * M]);
@@ -8222,6 +8250,18 @@ function MR(n) {
       let M = 54;
       for (o.font = `900 ${M}px ${ce}`; o.measureText(d).width > 360 && M > 24;) ((M -= 4), (o.font = `900 ${M}px ${ce}`));
       (o.fillText(d, 300, 44), (o.font = '700 19px Arial,sans-serif'), (o.fillStyle = '#333'), o.fillText(String(p).toUpperCase(), 300, 84));
+    } else if (f.board) {
+      // LED departure board: 先発 / 次発, type in orange, destination in white, a line-colour tag on the left
+      const [ty, ds, lc] = f.board;
+      ((o.fillStyle = '#101214'), o.fillRect(0, 0, ja, tr), (o.fillStyle = typeof lc == 'number' ? '#' + lc.toString(16).padStart(6, '0') : lc), o.fillRect(6, 8, 10, tr - 16));
+      (o.textBaseline = 'middle'), (o.textAlign = 'left');
+      [['\u5148\u767A', 32], ['\u6B21\u767A', 92]].forEach(([w, yy], q) => {
+        ((o.font = `700 26px ${ce}`), (o.fillStyle = '#9aa3ad'), o.fillText(w, 26, yy));
+        ((o.font = `900 34px ${ce}`), (o.fillStyle = q ? '#ff9a1a' : '#ffb21f'), o.fillText(ty, 98, yy));
+        let m = 34;
+        for (o.font = `900 ${m}px ${ce}`; o.measureText(ds).width > 300 && m > 16;) ((m -= 2), (o.font = `900 ${m}px ${ce}`));
+        ((o.fillStyle = '#f2f2ea'), o.fillText(ds, 200, yy));
+      });
     } else {
       ((o.fillStyle = f.bg || '#1d4fa6'),
         o.fillRect(0, 0, ja, tr),
@@ -12507,9 +12547,9 @@ function CR(n) {
         a(Fi, 11843772).cylX(u + Math.sign(u) * 0.012, h, c, h * 0.62, d + 0.02, 10),
         a(Te, 3816512).cylX(u + Math.sign(u) * 0.02, h, c, h * 0.2, d + 0.03, 8));
     },
-    f = (u, c, h) => {
-      (a(Te, 15921894).box(0, u, c + h * 0.01, 0.34, 0.17, 0.02, 0, {}), a(Te, 2779706).box(0, u + 0.035, c + h * 0.022, 0.24, 0.04, 0.005, 0, {}));
-    };
+    // v6.4: real-looking number plates (kind by vehicle type, number by instance)
+    pr = v6PlateRow(n),
+    f = (u, c, h) => v6Plate(a, u, c, h, pr);
   if (t.bike) return zR(n, t, e, a, l, f);
   if (n === 'ambulance' || n === 'fire') return PR(n, t, e, a, l, f);
   if (n === 'tank') return v5TankGeo(t, e, a);
@@ -12575,7 +12615,10 @@ function CR(n) {
       for (let y of [-1, 1]) (a(Te, 921360).box(y * (o - 0.02), t.r * 0.4, M, 0.06, t.r * 1.25, t.r * 2.25, 0, {}), l(y * (o - 0.13), M, t.r, 0.24));
     if (
       (n === 'taxi' &&
-        (a(wg, 16771488).box(0, t.H + 0.02, r - t.ws[1] - 0.35, 0.42, 0.2, 0.18, 0, {}),
+        (a(Te, 2763306).box(0, t.H, r - t.ws[1] - 0.35, 0.5, 0.04, 0.22, 0, {}),
+        a(wg, 16771488).box(0, t.H + 0.04, r - t.ws[1] - 0.35, 0.44, 0.2, 0.17, 0, {}),
+        // v6.4: the red 空車 light in the passenger-side corner of the windscreen
+        a(Hi, 16722464).box(0.42, t.hood + 0.02, r - t.ws[0] + 0.02, 0.24, 0.08, 0.04, 0, {}),
         a(Te, 15909424).box(0, t.belt - 0.15, 0, s + 0.01, 0.06, 2.2, 0, {})),
       n === 'police')
     ) {
@@ -12610,7 +12653,7 @@ function CR(n) {
       (a(or, 16774360).box(u * (o - 0.3), 0.75, r + 0.01, 0.36, 0.16, 0.06, 0, {}),
         a(Hi, 11736092).box(u * (o - 0.25), 0.7, -r - 0.02, 0.3, 0.16, 0.05, 0, {}),
         a(Ce, 16777215).box(u * (o + 0.12), 1.9, r - 0.25, 0.08, 0.4, 0.08, 0, {}));
-    f(0.6, r, 1);
+    (f(0.6, r, 1), a(Te, 2236962).box(0, 0.38, -3.44, s - 0.3, 0.3, 0.12, 0, {}), f(0.42, -3.5, -1));
     for (let u of [r - 1.15, r - 1.15 - t.wb, r - 1.15 - t.wb - 1.2]) for (let c of [-1, 1]) l(c * (o - 0.2), u, t.r, 0.34);
   } else {
     let u = n === 'bus';
@@ -12789,17 +12832,20 @@ function IR() {
   });
   return (
     (n.onBeforeCompile = (t) => {
-      ((t.uniforms.uNight = rn.uNight),
+      ((t.uniforms.uNight = rn.uNight), (t.uniforms.uPlate = V6P.U.uPlate), v6NumPlateTex(),
         (t.vertexShader = t.vertexShader
           .replace(
             '#include <common>',
             `#include <common>
-attribute float aMat;varying float vMat;`,
+attribute float aMat;varying float vMat;varying vec3 vPl;`,
           )
           .replace(
             '#include <color_vertex>',
             `#include <color_vertex>
-vMat=aMat;
+vMat=aMat;vPl=vec3(uv,0.0);
+#ifdef USE_INSTANCING
+vPl.z=float(gl_InstanceID);
+#endif
 #ifdef USE_INSTANCING_COLOR
 vColor=color.xyz; if(color.r+color.g+color.b>2.95) vColor=instanceColor.xyz;
 #endif`,
@@ -12808,7 +12854,12 @@ vColor=color.xyz; if(color.r+color.g+color.b>2.95) vColor=instanceColor.xyz;
           .replace(
             '#include <common>',
             `#include <common>
-uniform float uNight;varying float vMat;`,
+uniform float uNight;varying float vMat;varying vec3 vPl;uniform sampler2D uPlate;`,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+if(vMat>7.5)diffuseColor.rgb=texture2D(uPlate,vec2((mod(vPl.z,8.0)+vPl.x)*0.125,vPl.y)).rgb;`,
           )
           .replace(
             '#include <roughnessmap_fragment>',
@@ -12826,7 +12877,8 @@ if(mt<0.5)metalnessFactor=0.55;else if(mt<1.5)metalnessFactor=0.9;else if(mt<2.5
             `#include <emissivemap_fragment>
 if(mt>3.5&&mt<4.5)totalEmissiveRadiance+=vec3(1.0,0.95,0.85)*(0.15+uNight*2.2);
 if(mt>4.5&&mt<5.5)totalEmissiveRadiance+=vec3(1.0,0.06,0.04)*(0.25+uNight*1.3);
-if(mt>6.5)totalEmissiveRadiance+=diffuseColor.rgb*(0.3+uNight*1.5);`,
+if(mt>6.5&&mt<7.5)totalEmissiveRadiance+=diffuseColor.rgb*(0.3+uNight*1.5);
+if(mt>7.5)totalEmissiveRadiance+=diffuseColor.rgb*uNight*0.35;`,
           )));
     }),
     n
@@ -17633,7 +17685,10 @@ function mC(n, t, e, i = 1) {
 function xC(n, t, e) {
   if (onRoadP(t, e, 0.5)) return;
   n.wood.setColor(5917242).cyl(t, 0, e, 0.26, 3.2, 6, !1);
-  let s = [15254058, 14463518, 15780922, 13154362][Math.floor(An(t, e) * 4)];
+  // v6.4: the avenue follows the season (yellow in late autumn, bare in winter, green otherwise)
+  const se = v6TreeSeason(1);
+  if (se === 0) return (v6BareTree(n.wood, n.leaf, t, e, 3.2, 2.5, 8, 1.3), addProp(t, e, 0.35, 3.2));
+  let s = se === 0xd9b22e ? [15254058, 14463518, 15780922, 13154362][Math.floor(An(t, e) * 4)] : se || [5939770, 5280058, 6464322, 4952371][Math.floor(An(t, e) * 4)];
   (n.leaf.setColor(s).ell(t, 3.2 + 3.4, e, 2.5, 4.8, 2.5, 8, 6), addProp(t, e, 0.35, 3.2));
 }
 function b3(n, t, e, i) {
@@ -28027,7 +28082,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,
@@ -28174,7 +28229,8 @@ function Wz(n, t, e) {
   let i = R.M.water.normalMap;
   ((i.offset.x = (G.t * 0.006) % 1),
     (i.offset.y = (G.t * 0.004) % 1),
-    R.M.water.color.setRGB(0.06 + 0.05 * (1 - R.night), 0.16 + 0.1 * (1 - R.night), 0.24 + 0.12 * (1 - R.night)));
+    R.M.water.color.setRGB(0.06 + 0.05 * (1 - R.night), 0.16 + 0.11 * (1 - R.night), 0.2 + 0.1 * (1 - R.night)));
+  v6WaterTick();
 }
 function G1() {
   let n = [];

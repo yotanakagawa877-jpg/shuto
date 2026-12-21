@@ -11,6 +11,8 @@ export async function boot({ url = process.env.URL || 'http://localhost:8781/ind
     page.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !/Failed to load resource/.test(t)) log.errors.push(`[${log.tag || ''}] ${t}`.slice(0, 600)); else if (/^LOG /.test(t)) log.logs.push(t.slice(0, 200)); });
     page.on('pageerror', (e) => log.errors.push(`[${log.tag || ''}] PAGEERROR ${e.message} ${(e.stack || '').split('\n').slice(1, 4).join(' | ')}`.slice(0, 900)));
     await page.addInitScript((q) => { try { if (!localStorage.getItem('shuto2.settings')) localStorage.setItem('shuto2.settings', JSON.stringify({ quality: q })); } catch (e) {} }, q);
+    // v6.4: SEASON=M-D fixes the tree season
+    process.env.SEASON && (await page.addInitScript((m) => { try { localStorage.setItem('shuto.season', m); } catch (e) {} }, process.env.SEASON));
   }
   await page.goto(url);
   await page.waitForSelector('#tNew', { state: 'visible', timeout: 120000 });
