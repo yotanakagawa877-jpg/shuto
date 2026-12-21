@@ -341,6 +341,10 @@ async function terrPrefetch(x, z) {
 var _terrSave = [];
 function terrPreRender() {
   if (!TERR.on || !TERR.ok) return;
+  // v6.5: inside a room (station concourse / 地下街, shops ...) nothing is lifted: the room, the people and the camera
+  // all stay at the room's own height (the room used to rise with the ground above it while the camera did not)
+  TERR.U.uTerrW.value.w = player_P.interior ? 0 : 1;
+  if (player_P.interior) return;
   const c = R.camera, f = typeof oc == 'function' ? oc() : [c.position.x, c.position.z];
   const hf = terrH(f[0], f[1]) + (player_P.mode === 'foot' && !player_P.interior ? terrRoofDY(player_P.x, player_P.z, player_P.y) : 0), hc = terrH(c.position.x, c.position.z);
   TERR.cam = [c.position.x, c.position.y, c.position.z];

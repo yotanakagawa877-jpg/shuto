@@ -361,3 +361,41 @@ says so in a toast (test/play/autooff.mjs). Diagnostics: the first two frames lo
 - Checks: drive, expressway, taxi, saveload, train, bus, street_traffic, police_car, suburb_drive, npc_basic, memstream,
   streamdrive, car_barrier: 0 console errors / freezes; fly 43 s alone (timed out only under the 4-browser load).
   bootmem (mid): peak 828 MB, GPU buffers 226 MB, textures 108.
+
+## v6.5 (2026-12-21) — road / tunnel / JCT fixes over the whole map, empty lots, phase 4: underground
+Reported on the iPhone around 渋谷: cars sunk into the road at underpasses, grey slabs on roads, a water "wall" over
+a sunken road, the expressway dipping under the station, a narrow tunnel, a bare grey lot.
+- Tunnels (v6TunInit): OSM tunnel ranges are joined into chains through junctions; a chain is dropped when it is not a
+  real tunnel: on an elevated road < 300 m (首都高3号 under / through buildings at 渋谷 went 7 m underground), on a
+  ground road < 90 m (玉川通り under the 渋谷駅 deck). Ground-road chains < 450 m are underpasses: 5.2 m deep, the
+  roof just under the ground (hf). 517 ranges dropped.
+- Open cuts: ground holes now remove every 8 m ground cell that reaches the wall (radius hw + 4.65; the centre test
+  let cells cover the outer lanes -> "sunk" cars); the paved border is as wide as there is room for (v6TunBorderW,
+  stops at other carriageways); a wall under another road stays flush. Tubes at least 7.8 m wide (shoulder floor),
+  light wall panels to 3 m with a dark kerb, dark concrete above; the twin carriageways of a split road share one
+  tube / cut (v6TunTwin: no wall between them when both are covered or both open).
+- Water (v6_water.js): fragments over land (surface - water > 1.8 m) are discarded (the plane is 3 m under the land,
+  sunken roads went lower and showed it as a sheet).
+- Deck heights (src/v6_deck.js, tools/v6/deck.mjs + deck_merge.py -> world.json "dk", 2063 edges, 5 m steps in dm):
+  crossing decks / tunnels >= 5.6 m apart (5.4 m under a ground road), the lower-ranked road moves (X main lines and
+  ground roads never); nearly parallel overlapping roads (a ramp beside the road it leaves / joins, or the two
+  carriageways of one road, < 3.5 m apart) are put on one level; corrections spread at 6 % and fade to 0 at both ends
+  (junction heights unchanged); 3 passes. edgeY adds it (physics, AI, drawing). test/play/audit.mjs counts clashes
+  (0.4-4 m between overlapping carriageways away from shared junctions): 20222 -> 15174 samples; most of the rest are
+  tunnel-tunnel crossings right at underground junctions.
+- Empty lots (src/v6_lots.js): 8 m town cells with no building / road / rail / water near them; kind fixed per 48 m
+  block (hash) so lots continue across chunks: coin parking (asphalt, stalls, wheel stops, P sign, pay machine), planted
+  squares, building sites (gravel, white hoarding on the lot edge, a tower crane on some large sites). Not within 80 m
+  of a station.
+- 段階4 (src/v6_sub.js): underground stations get platforms (side platforms, tactile lines, ホームドア, tiled walls with
+  the line-colour band, ceiling, lights, columns, track trough, 駅名標 on the walls, 発車標); the moving tube around a
+  subway train is hidden along the platforms (v6SubAtStation). Subway lines at different depths: 銀座線 -10 m, the
+  others -16 / -23 / -30 m by line (stored ys profiles scaled), so interchange platforms are stacked.
+  地下街: the station concourse is 92 m wide; both wings have 20 lit shop fronts (one name atlas), light rows and
+  hanging exit / platform signs (no extra lights).
+- Rooms: nothing is lifted by the terrain while the player is inside a room (uTerrW.w = 0): the room rose with the
+  ground above it while the camera did not (the camera ended under the floor in the wider concourse).
+- Tests: audit.mjs, portal.mjs (driver's view into a portal); plat.mjs works for kind 'sub'.
+- Checks: train, drive, expressway, saveload, bus, taxi, street_traffic, police_car, suburb_drive, npc_basic, memstream,
+  fly, streamdrive, car_barrier: 0 console errors / freezes (4 browsers in parallel). bootmem (mid): peak 785 MB, GPU
+  buffers 239 MB (v6.4 226), textures 122.

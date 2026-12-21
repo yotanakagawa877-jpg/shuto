@@ -3205,13 +3205,17 @@ function initWorld(n, t) {
     for (let m = 1; m < c.path.length; m++) h.push(h[m - 1] + Math.hypot(c.path[m][0] - c.path[m - 1][0], c.path[m][1] - c.path[m - 1][1]));
     let d = h[h.length - 1];
     c.loop && (d += Math.hypot(c.path[0][0] - c.path[c.path.length - 1][0], c.path[0][1] - c.path[c.path.length - 1][1]));
-    let p = c.kind === 'sub' ? -16 : c.kind === 'tram' ? 0.25 : c.kind === 'mono' || c.kind === 'ats' ? 10 : 8,
+    // v6.5: subway lines at different depths (銀座線 shallow, the others 16 / 23 / 30 m by line), so the platforms of
+    // interchange stations are stacked instead of cutting through each other
+    let p = c.kind === 'sub' ? (c.code === 'G' ? -10 : -16 - 7 * ([...String(c.code || c.ja || '')].reduce((q, ch) => q + ch.charCodeAt(0), 0) % 3)) : c.kind === 'tram' ? 0.25 : c.kind === 'mono' || c.kind === 'ats' ? 10 : 8,
       x = {
         ...c,
         cum: h,
         len: d,
         y: p,
       };
+    // the stored subway profiles run at -16 m (ramps up to the portals): scaled to the line's depth
+    c.kind === 'sub' && c.ys && p !== -16 && (x.ys = c.ys.map((v) => (v < 0 ? (v * p) / -16 : v)));
     return (
       (x.st = c.st.map((m) => ({
         ...m,
@@ -5512,6 +5516,9 @@ function O9() {
 function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
   let u = O9();
   for (let [c, h] of W.rails.entries()) {
+    // v6.5: underground stations (subway, and lines that run below the ground there)
+    if (h.kind !== 'tram' && (h.kind === 'sub' || h.ys))
+      for (const m of h.st) m.x >= n && m.x < e && m.z >= t && m.z < i && (h.kind === 'sub' || h.ys[m.i] < 1.5) && v6SubPlat(h, m, s, o, r, a, l, f);
     if (h.kind === 'sub') continue;
     // bounding box test first (the v3.2 network has ~300k path points)
     if (!h.bb) {
@@ -7016,7 +7023,7 @@ function placeInterior(n, t) {
   ((e.visible = !0),
     e.position.set(i.x, i.y + (n.r.kind === 'mono' ? 1.4 : 1), i.z),
     e.rotation.set(0, i.yaw, 0),
-    (eo.visible = n.r.kind === 'sub' || i.y < -1),
+    (eo.visible = (n.r.kind === 'sub' || i.y < -1) && !v6SubAtStation(n, i)),
     eo.visible && (eo.position.set(i.x, i.y + 2, i.z), eo.rotation.set(0, i.yaw, 0), (eo.children[0].position.z = n.ut % 8)));
   let s = e.userData.lcd,
     o = nextStation(n);
@@ -21539,7 +21546,8 @@ function oz(n) {
     let c = new THREE.PointLight(16777215, 10, 20, 1.6);
     (c.position.set(0, 3, -6), t.add(c));
   } else if (n === 'station') {
-    (l(16, 12, 4.5, 12565168, 15000284, 15790058), (f = [-15.5, -11.5, 15.5, 11.5]));
+    // v6.5: wings on both sides = 地下街 (v6Arcade)
+    (l(46, 12, 4.5, 12565168, 15000284, 15790058), (f = [-45.5, -11.5, 45.5, 11.5]), v6Arcade(t, e, i, a));
     for (let x = -3; x <= 3; x++)
       (a(e, 10133670, x * 1.6, 0, -2, 0.25, 1, 1.6), a(i, 2271999, x * 1.6, 1, -2.75, 0.24, 0.06, 0.1), r.push([x * 1.6, -2, 0.25, 1.6]));
     (a(e, 2764083, 0, 2.6, -11.8, 10, 1.4, 0.2),
