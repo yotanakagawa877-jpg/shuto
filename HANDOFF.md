@@ -418,3 +418,24 @@ grey slabs in a river.
   joins the road).
 - Water never above the ground (w = min(w, h - 0.7) in terrWriteBlock).
 - Tests: icaudit.mjs, ictour.mjs (driver's view at 15 / 50 / 85 % of the longest ramps near a place).
+
+## v6.7 (2026-12-21) — merges, tunnel entries, ground roads near portals
+Reported: ramps rising through the main deck from below, a car on the main line dropping onto an invisible ramp,
+pier beams at car height, water at a junction, similar faults where roads go underground.
+- Ramps beside the main line (v6RampSpread, at load before the road grid): within 320 m of a ramp / main-line junction,
+  ramp points lying on the main carriageway are moved sideways to run beside it (main hw + ramp hw + 0.6 m), easing in
+  over 15-45 m from the merge point; segments re-added to the grid.
+- Deck solver (dk, 2472 edges): near a shared junction overlapping roads are only put on one level (no separation
+  rule there); a low deck along a ground road goes down onto it (< 3 m or near a junction) or up to 5.6 m.
+- Physics: a car keeps to the deck it is on (car.dkE, wider band, score bonus) -> no drop onto an overlapping ramp.
+- Piers / cap beams only under decks >= 6.5 m (the beam hung at car height under low decks).
+- Tunnels: a junction with a ground road that has no tunnel of its own is never given a depth (the depth spread into
+  山手通り etc. over the C2 ramps: tunnel edges 3408 -> 1189); nodes where several underground edges meet ground roads
+  get split (the tunnels get their own node); a single tunnel ramp ending at a ground road has its covered part cut
+  back so it can climb out; ends at ground roads are held at the ground (up to 14 % for short ramps). icaudit: junction
+  steps 35 -> 5.
+- Tubes: another sunken road beside this one widens the tube / cut on that side to enclose both (v6TunTwin returns the
+  extra width; no wall through the lanes, no slit to the city); open-cut walls are flush where the road is within
+  1.2 m of the ground (no wedges in the road it joins); deck undersides drawn again for tunnel roads.
+- Water: inland (no water within 12 m in the land mask) the water plane is 4 m under the ground (holes never show it).
+- Tests: icaudit.mjs also counts ramps under a connected deck and low decks over ground roads.

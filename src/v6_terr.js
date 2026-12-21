@@ -239,6 +239,12 @@ function terrWriteBlock(gi, gj) {
       TUN.wk && TUN.wk.size && TUN.wk.has((i0 + i) * 8192 + j0 + j) && (w = h - 30);
       // v6.6: the water never stands above the ground (roads dipping to a small river showed a wall of water)
       w = Math.min(w, h - 0.7);
+      // v6.7: inland (no water within 12 m in the land mask) the water plane goes 4 m down, so a hole in the ground
+      // (open cuts, ramps going down, gaps between ground cells) never shows a sheet of water
+      {
+        const x = TERR.GX0 + (i0 + i) * TERR.S, z = TERR.GZ0 + (j0 + j) * TERR.S, wt = (q) => q === M_WATER || q === M_MOAT;
+        wt(maskQ(x, z)) || wt(maskQ(x + 12, z)) || wt(maskQ(x - 12, z)) || wt(maskQ(x, z + 12)) || wt(maskQ(x, z - 12)) || (w = Math.min(w, h - 4));
+      }
       const k = ((j + 1) * B2 + i + 1) * 2;
       ((buf[k] = h), (buf[k + 1] = w));
     }

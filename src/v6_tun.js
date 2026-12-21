@@ -26,6 +26,9 @@ function v6TunY(e, s) {
   const a = TUN.nd.get(e.a), b = TUN.nd.get(e.b);
   a !== void 0 && (y = Math.min(y, a + TUN.GR * s));
   b !== void 0 && (y = Math.min(y, b + TUN.GR * (e.len - s)));
+  // v6.7: an end at a ground road is at the ground; a short ramp climbs steeper (up to 14 %) rather than leave a step
+  e.gA && (y = Math.max(y, -0.14 * s));
+  e.gB && (y = Math.max(y, -0.14 * (e.len - s)));
   return y;
 }
 function edgeY(e, s) {
@@ -60,9 +63,38 @@ function v6TunInit(tun) {
     ch.set(c, o);
   }
   TUN.drop = 0;
+  // v6.7: a node where edges continue underground (their tunnel range reaches that end) and ground roads without a
+  // tunnel also meet is a data link to the road above: the underground edges get their own node there
+  {
+    const byNode = new Map();
+    for (const [e, r] of tE) {
+      r.some(([a]) => a <= 3) && (byNode.get(e.a) || byNode.set(e.a, []).get(e.a)).push(e);
+      r.some(([, b]) => b >= e.len - 3) && (byNode.get(e.b) || byNode.set(e.b, []).get(e.b)).push(e);
+    }
+    TUN.split = 0;
+    for (const [n, L] of byNode) {
+      const N = W.nodes[n];
+      if (!N || !N.edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R' && !tun[ei]; })) continue;
+      // only when the underground edges are not short links themselves (a ramp portal ends at the road)
+      if (L.length < 2) {
+        // one edge: it is the ramp that comes up here; its covered part ends far enough back to climb to the road
+        const e = L[0], r = tun[W.edges.indexOf(e)], need = Math.min(e.len * 0.7, (-TUN.DP + 0.5) / TUN.GR + 8);
+        const atA = e.a === n, nr = r.map(([a, b]) => (atA ? [Math.max(a, need), b] : [a, Math.min(b, e.len - need)])).filter(([a, b]) => b - a > 20);
+        tun[W.edges.indexOf(e)] = nr;
+        for (const q of tE) q[0] === e && (q[1] = nr);
+        TUN.trim = (TUN.trim || 0) + 1;
+        continue;
+      }
+      const ni = W.nodes.length, ids = new Set(L.map((e) => W.edges.indexOf(e)));
+      W.nodes.push(Object.assign({}, N, { edges: [...ids], y: N.y, sig: null }));
+      N.edges = N.edges.filter((ei) => !ids.has(ei));
+      for (const e of L) e.a === n ? (e.a = ni) : (e.b = ni);
+      TUN.split++;
+    }
+  }
   for (const [e, r] of tE) {
     const o = ch.get(find(e));
-    if (o.up > 2 ? o.len < 300 : o.len < 90) { TUN.drop++; continue; }
+    if (!r.length || (o.up > 2 ? o.len < 300 : o.len < 90)) { TUN.drop++; continue; }
     o.up <= 2 && o.len < 450 && ((e.tunDp = -5.2), (e.tunDi = -5.6));
     ((e.tunR = r), (e.tunP = !0), cand.add(e));
   }
@@ -73,6 +105,9 @@ function v6TunInit(tun) {
       for (const [nid, s] of [[e.a, 0], [e.b, e.len]]) {
         const y = v6TunY(e, s), N = W.nodes[nid], base = edgeY0(e, s);
         if (!N || y > base - 0.3) continue;
+        // v6.7: a junction with a ground road that has no tunnel of its own stays at the ground: the ramp portal is
+        // there (the depth used to spread into 山手通り etc., which sank into the ground over the C2 ramps)
+        if (N.edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R' && !f.tunR; })) continue;
         const o = TUN.nd.get(nid);
         if (o === void 0 || y < o - 0.01) {
           TUN.nd.set(nid, y);
@@ -82,6 +117,8 @@ function v6TunInit(tun) {
       }
     if (!ch) break;
   }
+  const gnd = (n) => W.nodes[n].edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R' && !f.tunR; });
+  for (const e of cand) ((e.gA = gnd(e.a) && !e.tunR?.some(([a]) => a <= 3)), (e.gB = gnd(e.b) && !e.tunR?.some(([, b]) => b >= e.len - 3)));
   // which junctions sit inside a tunnel (all their tunnel edges covered at that end)
   TUN.cov = new Map();
   for (const [nid, y] of TUN.nd) {
@@ -146,15 +183,18 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     const x0 = Y + (J - Y) * f0, z0 = Q + (ft - Q) * f0, x1 = Y + (J - Y) * f1, z1 = Q + (ft - Q) * f1;
     const n0 = [yt[0] + (zt[0] - yt[0]) * f0, yt[1] + (zt[1] - yt[1]) * f0], n1 = [yt[0] + (zt[0] - yt[0]) * f1, yt[1] + (zt[1] - yt[1]) * f1];
     const cov = v6TunCovered(K, (s0 + s1) / 2);
+    // v6.7: another sunken road beside this one (the other carriageway, a ramp splitting off): the tube / cut is
+    // widened on that side to the far side of the other road, so both run in one closed space (no wall through the
+    // lanes, no slit to the city above)
+    const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, nm = [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], WS = { '-1': W0, 1: W0 };
+    for (const sd of [-1, 1]) WS[sd] = W0 + v6TunTwin(K, xm, zm, nm, sd, (y0 + y1) / 2, W0, cov);
     for (const sd of [-1, 1]) {
-      // v6.5: the other carriageway of a split road runs beside this one at the same depth: one wide tube / cut,
-      // no wall between them (it stood a metre from the lane)
-      if (v6TunTwin(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], sd, (y0 + y1) / 2, W0, cov)) continue;
+      const twin = WS[sd] > W0 + 0.01, W0s = WS[sd];
       // an open-cut wall under another road's carriageway stays flush with it (no slab across that road)
-      const flush = !cov && v6TunBorderW(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], W0 * sd - 1 * sd, sd) === 0;
-      const o = W0 * sd, top0 = cov ? y0 + hf(y0) : flush ? 0.03 : 0.6, top1 = cov ? y1 + hf(y1) : flush ? 0.03 : 0.6;
-      // shoulder floor between the carriageway and a wall set further out (narrow one-lane edges)
-      if (W0 > At + 0.6) {
+      const flush = !cov && (Math.max(y0, y1) > -1.2 || v6TunBorderW(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], W0 * sd - 1 * sd, sd) === 0);
+      const o = W0s * sd, top0 = cov ? y0 + hf(y0) : flush ? 0.03 : 0.6, top1 = cov ? y1 + hf(y1) : flush ? 0.03 : 0.6;
+      // shoulder floor between the carriageway and a wall set further out (narrow one-lane edges; not over a twin)
+      if (W0 > At + 0.6 && !twin) {
         w.setColor([0.2, 0.2, 0.21]);
         const f0 = at(x0, z0, n0, At * sd, y0 - 0.06), f1 = at(x1, z1, n1, At * sd, y1 - 0.06), f2 = at(x1, z1, n1, o, y1 - 0.06), f3 = at(x0, z0, n0, o, y0 - 0.06);
         sd > 0 ? w.quad(f1, f0, f3, f2, [0, 1, 0]) : w.quad(f0, f1, f2, f3, [0, 1, 0]);
@@ -202,7 +242,7 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     if (cov) {
       // ceiling (faces down)
       w.setColor([0.32, 0.32, 0.31]);
-      const a = at(x0, z0, n0, -W0, y0 + hf(y0)), b = at(x0, z0, n0, W0, y0 + hf(y0)), c = at(x1, z1, n1, W0, y1 + hf(y1)), d = at(x1, z1, n1, -W0, y1 + hf(y1));
+      const a = at(x0, z0, n0, -WS[-1], y0 + hf(y0)), b = at(x0, z0, n0, WS[1], y0 + hf(y0)), c = at(x1, z1, n1, WS[1], y1 + hf(y1)), d = at(x1, z1, n1, -WS[-1], y1 + hf(y1));
       w.quad(a, d, c, b, [0, -1, 0]);
     }
     // portal head wall where the cover starts / ends: from the tube roof up to the ground
@@ -220,12 +260,20 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
   }
 }
 // is there another sunken road beside this one on side sd (within the wall distance, about the same depth)?
+// extra width on side sd to enclose another sunken road beside this one (0 = none)
 function v6TunTwin(K, x, z, n, sd, y, W0, cov) {
-  for (const d of [W0 - 0.6, W0 + 1.5]) {
+  let ext = 0;
+  for (const d of [W0 - 0.6, W0 + 1.5, W0 + 3.5, W0 + 6]) {
     const px = x + n[0] * d * sd, pz = z + n[1] * d * sd;
-    if (roadsNear(px, pz, 14, _v6bq).some((h) => h.e !== K && h.e.tunP && h.d < h.e.hw + 0.8 && Math.abs(edgeY(h.e, h.s) - y) < 2.5 && !!v6TunCovered(h.e, h.s) === !!cov)) return !0;
+    for (const h of roadsNear(px, pz, 14, _v6bq)) {
+      if (h.e === K || !h.e.tunP || h.d > h.e.hw + 1.5 || !!v6TunCovered(h.e, h.s) !== !!cov) continue;
+      const dy = Math.abs(edgeY(h.e, h.s) - y);
+      if (dy > (cov ? 5 : 2.5) || edgeY(h.e, h.s) > -0.3) continue;
+      const off = ((h.x - x) * n[0] + (h.z - z) * n[1]) * sd;
+      off > 0 && (ext = Math.max(ext, off + Math.max(3.9, h.e.hw + 0.45) - W0));
+    }
   }
-  return !1;
+  return Math.min(ext, 16);
 }
 // width of the paved border beside an open cut: up to 7.5 m, stopping 0.5 m short of any other road's carriageway
 const _v6bq = [];

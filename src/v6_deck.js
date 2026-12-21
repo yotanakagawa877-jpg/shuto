@@ -89,7 +89,8 @@ function v6DeckPass(ST, G, q, p, pf) {
         const f = h.e;
         if (f === e || f.dead || f.tile) continue;
         if (h.d > e.hw + f.hw - 0.6) continue;
-        if (shareD(e, s, f) < 70) continue;
+        // near a junction they share only the "same level where they overlap" rules apply (merging / landing)
+        const near = shareD(e, s, f) < 70;
         const pe = pr(e), pfr = pr(f);
         if (pe > pfr) continue;
         if (pe === pfr && e.len > f.len) continue;   // same rank: the shorter one moves
@@ -98,6 +99,12 @@ function v6DeckPass(ST, G, q, p, pf) {
         const cosA = Math.abs(p.dx * pf.dx + p.dz * pf.dz);
         // nearly parallel and overlapping: one level (a ramp still beside the road it leaves / joins, or the two
         // carriageways of one road), unless they are clearly stacked
+        // a low deck running along over a ground road: down onto it, or high enough to drive under
+        if (cosA >= 0.88 && !f.elev && y > 1.3 && y < 5.4 && h.d < e.hw + f.hw - 0.8) {
+          y < 3 || near ? (isNaN(eq[i]) && (eq[i] = 0.05)) : (lo[i] = Math.max(lo[i], 5.6));
+          any = !0;
+          continue;
+        }
         if (cosA >= 0.88 && (conn(e, f) || Math.abs(dy) < 3.5)) {
           if (Math.abs(dy) > 0.3 && Math.abs(dy) < 7 && h.d < e.hw + f.hw - 0.8) {
             (isNaN(eq[i]) || Math.abs(fy - y) < Math.abs(eq[i] - y)) && (eq[i] = fy);
@@ -105,6 +112,7 @@ function v6DeckPass(ST, G, q, p, pf) {
           }
           continue;
         }
+        if (near) continue;
         const need = f.elev ? 5.6 : 5.4;
         if (Math.abs(dy) >= need) continue;
         const up = fy + need, dn = fy - need, under = y < -0.3;
@@ -229,4 +237,75 @@ function v6RampRepair() {
   for (const [n, L] of free) for (const e of L) e.a === n ? (e.ya = W.nodes[n].y) : (e.yb = W.nodes[n].y);
   DECK.fix = fixed;
   DECK.free = free.length;
+}
+// ---------------------------------------------------------------------------------------------------------------
+// v6.7 merge ramps beside the main line (runs while the edges are created, before the road grid is finished): OSM
+// draws a ramp that climbs to / drops from an expressway almost on the main line's centre line, so the ramp ran
+// inside / under the main deck and "rose through" it near the merge. Within 320 m of a junction where a ramp (kind R)
+// meets a main line (X), ramp points that lie on the main carriageway are moved sideways to run beside it
+// (main hw + ramp hw + 0.6 m), easing back over the last 15-45 m to the merge point. Changed segments are added to
+// the road grid again (rgAdd); lengths are recomputed.
+// ---------------------------------------------------------------------------------------------------------------
+function v6RampSpread() {
+  const segD = (x, z, P) => {
+    let best = 1e9, bx = 0, bz = 0;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const [ax, az] = P[i], [cx, cz] = P[i + 1], dx = cx - ax, dz = cz - az, L2 = dx * dx + dz * dz || 1;
+      let t = ((x - ax) * dx + (z - az) * dz) / L2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+      d < best && ((best = d), (bx = px), (bz = pz));
+    }
+    return [best, bx, bz];
+  };
+  let moved = 0;
+  const done = new Set();
+  W.nodes.forEach((N, ni) => {
+    const xs = N.edges.map((ei) => W.edges[ei]).filter((e) => e.kind === 'X');
+    if (!xs.length) return;
+    // main-line polylines near the node: its X edges and the X edges next to them
+    const mains = new Set(xs);
+    for (const e of xs) for (const n of [e.a, e.b]) for (const ei of W.nodes[n].edges) W.edges[ei].kind === 'X' && mains.add(W.edges[ei]);
+    const hwX = Math.max(...xs.map((e) => e.hw));
+    // walk the ramp chains leaving this node
+    for (const ei0 of N.edges) {
+      let e = W.edges[ei0], from = ni, dist = 0;
+      if (e.kind !== 'R') continue;
+      for (let hop = 0; hop < 4 && e && e.kind === 'R' && dist < 320 && !done.has(e); hop++) {
+        done.add(e);
+        const fwd = e.a === from, P = e.pts, n = P.length, W0 = hwX + e.hw + 0.6;
+        let ch = !1;
+        for (let k = 1; k < n - 1; k++) {
+          const idx = fwd ? k : n - 1 - k, sAlong = dist + (fwd ? e.cum[idx] : e.len - e.cum[idx]);
+          if (sAlong > 320) break;
+          let best = [1e9, 0, 0];
+          for (const m of mains) { const r = segD(P[idx][0], P[idx][1], m.pts); r[0] < best[0] && (best = r); }
+          const [d, qx, qz] = best;
+          if (d >= W0 || d < 0.05) continue;
+          // ease in near the merge point
+          const w = Math.min(1, Math.max(0, (sAlong - 15) / 30));
+          if (w <= 0) continue;
+          const tgt = d + (W0 - d) * w, ux = (P[idx][0] - qx) / d, uz = (P[idx][1] - qz) / d;
+          P[idx] = [qx + ux * tgt, qz + uz * tgt];
+          ch = !0;
+          moved++;
+        }
+        if (ch) {
+          for (let k = 1; k < n; k++) e.cum[k] = e.cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+          e.len = e.cum[n - 1];
+          const ix = W.edges.indexOf(e);
+          for (let w = 0; w + 1 < n; w++) {
+            const [E, C] = P[w], [S, T] = P[w + 1], D = e.hw + 2;
+            for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
+              for (let U = Math.floor((Math.min(C, T) - D) / Nn); U <= Math.floor((Math.max(C, T) + D) / Nn); U++) rgAdd(Rs(O, U), ix * 4096 + w);
+          }
+        }
+        dist += e.len;
+        from = fwd ? e.b : e.a;
+        const next = W.nodes[from].edges.map((q) => W.edges[q]).filter((q) => q !== e && q.kind === 'R');
+        e = next.length === 1 ? next[0] : null;
+      }
+    }
+  });
+  DECK.spread = moved;
 }

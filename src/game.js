@@ -3055,6 +3055,7 @@ function initWorld(n, t) {
       }
       return b;
     })));
+  v6RampSpread();
   rgBuild();
   {
     let c = (M) => M.kind === 'R',
@@ -7369,7 +7370,7 @@ function tR(n, t) {
       I)
     ) {
       // v6.6: no slab under a deck that lies on the ground (it showed as grey slabs over rivers / cuts)
-      Math.max(st, pt) > 1.7 && v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
+      (Math.max(st, pt) > 1.7 || Math.min(st, pt) < -0.3) && v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
       K.tunP && v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, v6T);
       for (let Ut of [-1, 1]) {
         // v3.5: the parapet is cut into ~5 m pieces and every piece that would stand on another deck at the same height
@@ -7403,7 +7404,8 @@ function tR(n, t) {
           re = Y + (J - Y) * qt,
           j = Q + (ft - Q) * qt,
           bt = st + (pt - st) * qt;
-        if (bt < 4 || Lp(re, j, 2.2, K, bt - 2)) continue;
+        // v6.6: piers only under decks high enough for traffic under the cap beam (it hung at car height)
+        if (bt < 6.5 || Lp(re, j, 2.2, K, bt - 2)) continue;
         {
           let ut = [];
           roadsNear(re, j, 26, ut);
@@ -13530,17 +13532,20 @@ function tryRecover(n, t) {
   n.lane = u;
 }
 var Qa = [];
-function surfaceAt(n, t, e) {
+function surfaceAt(n, t, e, car) {
   roadsNear(n, t, 14, Qa);
   let i = null;
+  // v6.6: a car keeps to the deck it is on (near the edge of a main line it used to drop onto a ramp below that
+  // overlaps it); the parapet then pushes it back
+  const cur = car && car.dkE;
   for (let s of Qa) {
-    if (!s.e.elev || s.d > s.e.hw + 0.6) continue;
+    if (!s.e.elev || s.d > s.e.hw + (s.e === cur ? 2.5 : 0.6)) continue;
     // v3.5: keep to the deck the car is on — where a ramp runs next to / over the main line, the nearer centre
     // line used to win and the car floated or sank up to 2 m; now height continuity decides
     let o = edgeY(s.e, s.s),
       r = Math.abs(o - e);
     if (r >= 3.2 || o - e > 1.2) continue;
-    let a = s.d / s.e.hw + r * 3;
+    let a = s.d / s.e.hw + r * 3 - (s.e === cur ? 1.5 : 0);
     (!i || a < i.sc) &&
       (i = {
         y: o,
@@ -13548,6 +13553,7 @@ function surfaceAt(n, t, e) {
         sc: a,
       });
   }
+  car && (car.dkE = i ? i.r.e : null);
   return i;
 }
 function physCar(n, t) {
@@ -13592,7 +13598,7 @@ function physCar(n, t) {
     (n.v = c),
     (n.lat = h),
     (n.brake = o > 0 && c > 0.5 ? 1 : 0));
-  let g = surfaceAt(n.x, n.z, n.y),
+  let g = surfaceAt(n.x, n.z, n.y, n),
     M = 0.04;
   if (g) {
     M = g.y;
