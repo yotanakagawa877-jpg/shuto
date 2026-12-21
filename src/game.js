@@ -3255,6 +3255,7 @@ function initWorld(n, t) {
     })),
     W.ext && W.ext.districts && W.districts.push(...W.ext.districts.map(([c, h, x, m, k]) => ({ n: c, e: h, x, z: m, ext: k }))),
     v6TunInit(n.tun),
+    v6DeckApply(n.dk),
     (W.sites = n.sites || []),
     (W.landmarks = {}));
   for (let c in Mf) {
@@ -7595,7 +7596,7 @@ function tR(n, t) {
   }
   for (let q of W.cleared) r(q.x, q.z) && nR(q, y, f, M, _);
   let P = [];
-  if ((buildRailChunk(e, i, s, o, v, M, y, w, S, P), P.length && a.add(MR(P)), R.Q.trees > 0))
+  if ((buildRailChunk(e, i, s, o, v, M, y, w, S, P), v6FillLots([e, i, s, o], y, M, _, P), P.length && a.add(MR(P)), R.Q.trees > 0))
     for (let q = e + 5; q < s; q += 11)
       for (let G = i + 5; G < o; G += 11) {
         let tt = maskQ(q, G);
@@ -28082,7 +28083,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, v6DeckSolve, v6LotFree, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,

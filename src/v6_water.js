@@ -10,14 +10,17 @@ var W6 = { uWT: { value: 0 }, uWSky: { value: new THREE.Color(0.7, 0.78, 0.85) }
 function v6WaterMat(m) {
   m.onBeforeCompile = (sh) => {
     for (const k in W6) sh.uniforms[k] = W6[k];
-    sh.vertexShader = 'varying vec2 vWxz;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    // vWl: surface - water height; the plane is kept 3 m under the land, but open cuts and tunnel approaches go lower
+    // than that, so water over land is cut away (it hung as a sheet across sunken roads)
+    sh.vertexShader = 'varying vec2 vWxz;varying float vWl;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;\nvWl = 0.0;\n#ifndef NO_TERR\n{ vec4 q = terrS(vWxz); vWl = q.x - q.y; }\n#endif');
     sh.fragmentShader =
-      'varying vec2 vWxz;\nuniform float uWT, uWLit;uniform vec3 uWSky;\n#ifndef NO_TERR\nuniform sampler2D uTerrT;uniform vec4 uTerrW,uTerrK;\n#endif\n' +
+      'varying vec2 vWxz;varying float vWl;\nuniform float uWT, uWLit;uniform vec3 uWSky;\n#ifndef NO_TERR\nuniform sampler2D uTerrT;uniform vec4 uTerrW,uTerrK;\n#endif\n' +
       sh.fragmentShader
         .replace(
           '#include <normal_fragment_maps>',
           `
 float wD = length(vViewPosition);
+float wLand = vWl;
 float wF = 1.0 / (1.0 + wD * 0.006);
 vec2 wP = vWxz;
 vec2 wQ = mat2(0.8, -0.6, 0.6, 0.8) * wP;
@@ -34,6 +37,7 @@ float wShore = 0.0, wBank = 0.0;
 vec2 wDd = abs(wP - uTerrK.xy);
 if (uTerrW.w > 0.0 && max(wDd.x, wDd.y) < uTerrK.z && wD < 900.0) {
   vec4 wT = texture2D(uTerrT, (wP - uTerrW.xy) * uTerrW.z);
+  wLand = wT.x - wT.y;
   wShore = clamp((wT.x - wT.y - 0.95) * 0.5, 0.0, 1.0) * (1.0 - smoothstep(600.0, 900.0, wD));
   // foam only at a real bank (land within a texel or two): not over wide shallow reclaimed areas
   if (wShore > 0.02) {
@@ -43,6 +47,7 @@ if (uTerrW.w > 0.0 && max(wDd.x, wDd.y) < uTerrK.z && wD < 900.0) {
   }
 }
 #endif
+if (wLand > 1.8) discard;
 `,
         )
         // the built-in environment reflection made rivers milky at low angles: most of the sky now comes from the mix below

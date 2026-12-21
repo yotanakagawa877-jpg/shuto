@@ -11,11 +11,12 @@ var TUN = { GR: 0.055, DP: -7, DI: -12, nd: new Map(), holes: null, wk: null, n:
 // own-range envelope of an edge at s
 function v6TunOwn(e, s) {
   let v = 1e9;
+  const DP = e.tunDp || TUN.DP, DI = e.tunDi || TUN.DI;
   for (const [a, b] of e.tunR) {
     const o0 = a >= 3, o1 = b <= e.len - 3;
-    if (s < a) o0 && (v = Math.min(v, TUN.DP + TUN.GR * (a - s)));
-    else if (s > b) o1 && (v = Math.min(v, TUN.DP + TUN.GR * (s - b)));
-    else v = Math.min(v, Math.max(TUN.DI, TUN.DP - TUN.GR * Math.min(o0 ? s - a : 1e9, o1 ? b - s : 1e9)));
+    if (s < a) o0 && (v = Math.min(v, DP + TUN.GR * (a - s)));
+    else if (s > b) o1 && (v = Math.min(v, DP + TUN.GR * (s - b)));
+    else v = Math.min(v, Math.max(DI, DP - TUN.GR * Math.min(o0 ? s - a : 1e9, o1 ? b - s : 1e9)));
   }
   return v;
 }
@@ -28,7 +29,7 @@ function v6TunY(e, s) {
   return y;
 }
 function edgeY(e, s) {
-  return e.tunP ? v6TunY(e, s) : edgeY0(e, s);
+  return (e.tunP ? v6TunY(e, s) : edgeY0(e, s)) + (e.dk ? v6DeckCorr(e, s) : 0);
 }
 // is s on this edge inside a covered part (a tunnel range)?
 function v6TunCovered(e, s) {
@@ -40,9 +41,30 @@ function v6TunCovered(e, s) {
 function v6TunInit(tun) {
   if (!tun) return;
   const cand = new Set();
-  for (const k in tun) {
-    const e = W.edges[+k];
-    e && e.len > 20 && ((e.tunR = tun[k]), (e.tunP = !0), cand.add(e));
+  // v6.5: tunnel ranges that continue through junctions form chains; a short chain is not a real tunnel:
+  //  on an elevated road (expressway deck) < 300 m = the deck passing under / through a building (首都高3号 at 渋谷),
+  //  on a ground road < 90 m = under a station deck / footbridge (玉川通り at 渋谷駅) -> both stay at their height.
+  //  Ground-road chains < 450 m are underpasses (アンダーパス): 5.2 m down instead of 7-12 m.
+  const tE = [], par = new Map(), find = (x) => { while (par.get(x) !== x) (par.set(x, par.get(par.get(x))), (x = par.get(x))); return x; };
+  for (const k in tun) { const e = W.edges[+k]; e && e.len > 20 && (tE.push([e, tun[k]]), par.set(e, e)); }
+  const ends = new Map();
+  for (const [e, r] of tE) {
+    r.some(([a]) => a <= 3) && (ends.get(e.a) || ends.set(e.a, []).get(e.a)).push(e);
+    r.some(([, b]) => b >= e.len - 3) && (ends.get(e.b) || ends.set(e.b, []).get(e.b)).push(e);
+  }
+  for (const L of ends.values()) for (let i = 1; i < L.length; i++) par.set(find(L[i]), find(L[0]));
+  const ch = new Map();
+  for (const [e, r] of tE) {
+    const c = find(e), o = ch.get(c) || { len: 0, up: 0 };
+    for (const [a, b] of r) (o.len += b - a), (o.up = Math.max(o.up, edgeY0(e, (a + b) / 2)));
+    ch.set(c, o);
+  }
+  TUN.drop = 0;
+  for (const [e, r] of tE) {
+    const o = ch.get(find(e));
+    if (o.up > 2 ? o.len < 300 : o.len < 90) { TUN.drop++; continue; }
+    o.up <= 2 && o.len < 450 && ((e.tunDp = -5.2), (e.tunDi = -5.6));
+    ((e.tunR = r), (e.tunP = !0), cand.add(e));
   }
   // junction depths: relax a few rounds over the edges around the tunnels
   for (let it = 0; it < 10; it++) {
@@ -82,7 +104,9 @@ function v6TunInit(tun) {
   TUN.wk = new Set();
   for (const e of cand) {
     if (!e.tunP) continue;
-    const r = e.hw + 1.2, p = {};
+    // v6.5: every 8 m ground cell that reaches the cut wall goes (centre test: the cells used to overlap the outer lanes,
+    // cars looked sunk into the ground); the paved border beside the cut fills the rest
+    const r = e.hw + 0.45 + 4.2, p = {};
     for (let s = 0; s <= e.len; s += 2) {
       const y = v6TunY(e, s);
       if (y > -0.3 || v6TunCovered(e, s)) continue;
@@ -110,7 +134,7 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
   if (st > -0.3 && pt > -0.3) return;
   const covA = v6TunCovered(K, ct), covB = v6TunCovered(K, _W), Ct = _W - ct;
   const at = (x, z, n, o, y) => [x + n[0] * o, y, z + n[1] * o];
-  const W0 = At + 0.45, H = 6.3;
+  const W0 = Math.max(At + 0.45, 3.9), H = 6.3, hf = (y) => Math.min(H, -y - 0.45);   // shallow underpasses: roof just under the ground
   T.w || (T.w = new Mt({ color: !0 }));
   T.l || (T.l = new Mt());
   const w = T.w;
@@ -123,12 +147,35 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     const n0 = [yt[0] + (zt[0] - yt[0]) * f0, yt[1] + (zt[1] - yt[1]) * f0], n1 = [yt[0] + (zt[0] - yt[0]) * f1, yt[1] + (zt[1] - yt[1]) * f1];
     const cov = v6TunCovered(K, (s0 + s1) / 2);
     for (const sd of [-1, 1]) {
-      const o = W0 * sd, top0 = cov ? y0 + H : 0.6, top1 = cov ? y1 + H : 0.6;
-      w.setColor(cov ? [0.42, 0.42, 0.4] : [0.58, 0.57, 0.53]);
+      // v6.5: the other carriageway of a split road runs beside this one at the same depth: one wide tube / cut,
+      // no wall between them (it stood a metre from the lane)
+      if (v6TunTwin(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], sd, (y0 + y1) / 2, W0, cov)) continue;
+      // an open-cut wall under another road's carriageway stays flush with it (no slab across that road)
+      const flush = !cov && v6TunBorderW(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], W0 * sd - 1 * sd, sd) === 0;
+      const o = W0 * sd, top0 = cov ? y0 + hf(y0) : flush ? 0.03 : 0.6, top1 = cov ? y1 + hf(y1) : flush ? 0.03 : 0.6;
+      // shoulder floor between the carriageway and a wall set further out (narrow one-lane edges)
+      if (W0 > At + 0.6) {
+        w.setColor([0.2, 0.2, 0.21]);
+        const f0 = at(x0, z0, n0, At * sd, y0 - 0.06), f1 = at(x1, z1, n1, At * sd, y1 - 0.06), f2 = at(x1, z1, n1, o, y1 - 0.06), f3 = at(x0, z0, n0, o, y0 - 0.06);
+        sd > 0 ? w.quad(f1, f0, f3, f2, [0, 1, 0]) : w.quad(f0, f1, f2, f3, [0, 1, 0]);
+      }
       const A = at(x0, z0, n0, o, y0 - 0.1), B = at(x1, z1, n1, o, y1 - 0.1), C = at(x1, z1, n1, o, top1), D = at(x0, z0, n0, o, top0);
-      // walls face the carriageway
-      sd > 0 ? w.quad(B, A, D, C, null) : w.quad(A, B, C, D, null);
-      if (!cov) {
+      // walls face the carriageway; in a tube: light wall panels up to 3 m (like the tiled lower walls of Japanese
+      // road tunnels) with a dark kerb line, plain dark concrete above
+      if (cov) {
+        const pa = Math.min(3, top0 - y0 - 0.2), pb = Math.min(3, top1 - y1 - 0.2);
+        const A2 = at(x0, z0, n0, o, y0 + 0.35), B2 = at(x1, z1, n1, o, y1 + 0.35), Pa = at(x0, z0, n0, o, y0 + pa), Pb = at(x1, z1, n1, o, y1 + pb);
+        w.setColor([0.3, 0.3, 0.3]);
+        sd > 0 ? w.quad(B, A, A2, B2, null) : w.quad(A, B, B2, A2, null);
+        w.setColor([0.8, 0.79, 0.74]);
+        sd > 0 ? w.quad(B2, A2, Pa, Pb, null) : w.quad(A2, B2, Pb, Pa, null);
+        w.setColor([0.36, 0.36, 0.35]);
+        sd > 0 ? w.quad(Pb, Pa, D, C, null) : w.quad(Pa, Pb, C, D, null);
+      } else {
+        w.setColor([0.58, 0.57, 0.53]);
+        sd > 0 ? w.quad(B, A, D, C, null) : w.quad(A, B, C, D, null);
+      }
+      if (!cov && !flush) {
         // coping on top of the open-cut wall
         const E = at(x0, z0, n0, o + 0.5 * sd, 0.6), F = at(x1, z1, n1, o + 0.5 * sd, 0.6);
         w.setColor([0.66, 0.65, 0.6]);
@@ -137,15 +184,17 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
         // roads and pavements beside the cut are drawn on top of it)
         const E0 = at(x0, z0, n0, o + 0.5 * sd, 0.02), F0 = at(x1, z1, n1, o + 0.5 * sd, 0.02);
         sd > 0 ? w.quad(F0, E0, E, F, null) : w.quad(E0, F0, F, E, null);
-        const G0 = at(x0, z0, n0, o + 7.5 * sd, 0.02), G1 = at(x1, z1, n1, o + 7.5 * sd, 0.02);
+        // v6.5: as wide as there is room for: never over another road (it lay on the carriageways beside the cut)
+        const bw = v6TunBorderW(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], o + 0.5 * sd, sd);
+        const G0 = at(x0, z0, n0, o + bw * sd, 0.02), G1 = at(x1, z1, n1, o + bw * sd, 0.02);
         // not over water (moats, canals beside the cut)
-        if (!isWaterAt((G0[0] + G1[0]) / 2, (G0[2] + G1[2]) / 2) && !isWaterAt((E0[0] + G1[0]) / 2, (E0[2] + G1[2]) / 2)) {
+        if (bw > 0.9 && !isWaterAt((G0[0] + G1[0]) / 2, (G0[2] + G1[2]) / 2) && !isWaterAt((E0[0] + G1[0]) / 2, (E0[2] + G1[2]) / 2)) {
           w.setColor([0.6, 0.59, 0.56]);
           sd > 0 ? w.quad(E0, F0, G1, G0, [0, 1, 0]) : w.quad(F0, E0, G0, G1, [0, 1, 0]);
         }
       } else if (k % 2 === 0) {
         // lights along the upper wall
-        const p = 0.5, L0 = at(x0, z0, n0, o - 0.05 * sd, y0 + H - 0.9), L1 = at(x0 + (x1 - x0) * p, z0 + (z1 - z0) * p, n0, o - 0.05 * sd, y0 + (y1 - y0) * p + H - 0.9);
+        const p = 0.5, L0 = at(x0, z0, n0, o - 0.05 * sd, y0 + hf(y0) - 0.9), L1 = at(x0 + (x1 - x0) * p, z0 + (z1 - z0) * p, n0, o - 0.05 * sd, y0 + (y1 - y0) * p + hf(y0) - 0.9);
         const L2 = [L1[0], L1[1] + 0.25, L1[2]], L3 = [L0[0], L0[1] + 0.25, L0[2]];
         sd > 0 ? T.l.quad(L1, L0, L3, L2, null) : T.l.quad(L0, L1, L2, L3, null);
       }
@@ -153,7 +202,7 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     if (cov) {
       // ceiling (faces down)
       w.setColor([0.32, 0.32, 0.31]);
-      const a = at(x0, z0, n0, -W0, y0 + H), b = at(x0, z0, n0, W0, y0 + H), c = at(x1, z1, n1, W0, y1 + H), d = at(x1, z1, n1, -W0, y1 + H);
+      const a = at(x0, z0, n0, -W0, y0 + hf(y0)), b = at(x0, z0, n0, W0, y0 + hf(y0)), c = at(x1, z1, n1, W0, y1 + hf(y1)), d = at(x1, z1, n1, -W0, y1 + hf(y1));
       w.quad(a, d, c, b, [0, -1, 0]);
     }
     // portal head wall where the cover starts / ends: from the tube roof up to the ground
@@ -161,14 +210,32 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     if (cA !== cB) {
       const ps = cA ? s0 : s1, py = cA ? y0 : y1, px = cA ? x0 : x1, pz = cA ? z0 : z1, pn = cA ? n0 : n1, out = cA ? 1 : -1;
       const dx = (J - Y) / (Ct || 1), dz = (ft - Q) / (Ct || 1);
-      if (py + H < 0.6) {
+      if (py + hf(py) < 0.6) {
         w.setColor([0.62, 0.61, 0.56]);
-        const a = at(px, pz, pn, -W0 - 0.6, py + H), b = at(px, pz, pn, W0 + 0.6, py + H), c = at(px, pz, pn, W0 + 0.6, 0.9), d = at(px, pz, pn, -W0 - 0.6, 0.9);
+        const a = at(px, pz, pn, -W0 - 0.6, py + hf(py)), b = at(px, pz, pn, W0 + 0.6, py + hf(py)), c = at(px, pz, pn, W0 + 0.6, 0.9), d = at(px, pz, pn, -W0 - 0.6, 0.9);
         // faces the open cut (along +d when the cover starts at the far end of this piece)
         out > 0 ? w.quad(b, a, d, c, [-dx, 0, -dz]) : w.quad(a, b, c, d, [dx, 0, dz]);
       }
     }
   }
+}
+// is there another sunken road beside this one on side sd (within the wall distance, about the same depth)?
+function v6TunTwin(K, x, z, n, sd, y, W0, cov) {
+  for (const d of [W0 - 0.6, W0 + 1.5]) {
+    const px = x + n[0] * d * sd, pz = z + n[1] * d * sd;
+    if (roadsNear(px, pz, 14, _v6bq).some((h) => h.e !== K && h.e.tunP && h.d < h.e.hw + 0.8 && Math.abs(edgeY(h.e, h.s) - y) < 2.5 && !!v6TunCovered(h.e, h.s) === !!cov)) return !0;
+  }
+  return !1;
+}
+// width of the paved border beside an open cut: up to 7.5 m, stopping 0.5 m short of any other road's carriageway
+const _v6bq = [];
+function v6TunBorderW(K, x, z, n, o, sd) {
+  let w = 7.5;
+  for (let d = 1; d <= 7.5; d += 1.25) {
+    const px = x + n[0] * (o + d * sd), pz = z + n[1] * (o + d * sd);
+    if (roadsNear(px, pz, 14, _v6bq).some((h) => h.e !== K && !h.e.dead && h.d < h.e.hw && !(h.e.elev && edgeY(h.e, h.s) > 3))) return Math.max(0, d - 1);
+  }
+  return w;
 }
 function v6TunFinish(T, grp) {
   if (!T.w) return;
