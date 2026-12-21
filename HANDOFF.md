@@ -399,3 +399,22 @@ a sunken road, the expressway dipping under the station, a narrow tunnel, a bare
 - Checks: train, drive, expressway, saveload, bus, taxi, street_traffic, police_car, suburb_drive, npc_basic, memstream,
   fly, streamdrive, car_barrier: 0 console errors / freezes (4 browsers in parallel). bootmem (mid): peak 785 MB, GPU
   buffers 239 MB (v6.4 226), textures 122.
+
+## v6.6 (2026-12-21) — expressway junctions and ramps over the whole map
+Reported: ramp parapets across pavements / lanes / crossings where a ramp touches down, a wall of water over a road,
+grey slabs in a river.
+- Junction heights (v6RampRepair, src/v6_deck.js, at load before the tunnels): yProfile no longer lowers its peak
+  below the ends when an edge is too short for the climb (a 9 m piece of 首都高5号 went 25 m -> 0.4 m: steps of up to
+  24 m at nodes); a "ground" node where a deck would fall > 15 % while decks continue high on both sides is a data link
+  to the road below: the decks get their own node above it (W.nodes grows; ramps that really come down stay); free
+  junctions (decks only) get the height that keeps their steepest deck gentlest (minimax, 30 rounds); ramps meeting a
+  main line in the raised bridge zone (W2, レインボーブリッジ) get the same lift at that end (v6RampW2); the stored
+  corrections (dk) return to 0 exactly at the edge ends. dk re-solved (2072 edges).
+  test/play/icaudit.mjs: junction height mismatches > 0.25 m 531 -> 1 (0.3 m); grades > 10 % 1622 -> 1436 (most are
+  ramps from the ground to 25-31.5 m decks over 100-150 m of data: a lower deck level would break the stacked JCTs);
+  84 decks still end in the air where the data stops.
+- Ground-level ramps: no parapet below 1.3 m, nor below 4.5 m over another ground road (v6OnGround); no slab under a
+  deck lower than 1.7 m; the physics wall only on decks above 1.3 m and in tunnels (cars can leave a ramp where it
+  joins the road).
+- Water never above the ground (w = min(w, h - 0.7) in terrWriteBlock).
+- Tests: icaudit.mjs, ictour.mjs (driver's view at 15 / 50 / 85 % of the longest ramps near a place).

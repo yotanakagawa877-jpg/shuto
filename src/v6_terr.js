@@ -237,6 +237,8 @@ function terrWriteBlock(gi, gj) {
       h === void 0 && ((miss = !0), (h = w = 0));
       // v6.3: keep the water plane well below open road cuts (it would show at the bottom of the cut)
       TUN.wk && TUN.wk.size && TUN.wk.has((i0 + i) * 8192 + j0 + j) && (w = h - 30);
+      // v6.6: the water never stands above the ground (roads dipping to a small river showed a wall of water)
+      w = Math.min(w, h - 0.7);
       const k = ((j + 1) * B2 + i + 1) * 2;
       ((buf[k] = h), (buf[k + 1] = w));
     }

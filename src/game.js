@@ -3258,6 +3258,7 @@ function initWorld(n, t) {
       };
     })),
     W.ext && W.ext.districts && W.districts.push(...W.ext.districts.map(([c, h, x, m, k]) => ({ n: c, e: h, x, z: m, ext: k }))),
+    v6RampRepair(),
     v6TunInit(n.tun),
     v6DeckApply(n.dk),
     (W.sites = n.sites || []),
@@ -3401,8 +3402,11 @@ function yProfile(n, t, peak) {
   const a = n.ya, b = n.yb, L = n.len, g = 0.045;
   let l1 = Math.max(0, peak - a) / g, l2 = Math.max(0, peak - b) / g;
   if (l1 + l2 > L * 0.96) {
+    // v6.6: too short for the climb: go straight from end to end (the old scaling lowered the peak below the ends, so
+    // a deck dropped from 25 m to 0.4 m at a junction)
+    if (Math.max(a, b) >= peak - 0.01) { const u = Math.min(1, Math.max(0, t / (L || 1))); return a + (b - a) * u * u * (3 - 2 * u); }
     const k = (L * 0.96) / (l1 + l2 || 1);
-    ((l1 *= k), (l2 *= k), (peak = Math.min(peak, a + l1 * g, b + l2 * g)));
+    ((l1 *= k), (l2 *= k), (peak = Math.min(peak, a + l1 * g, b + l2 * g)), (peak = Math.max(peak, a, b)));
   }
   const sm = (u) => u * u * (3 - 2 * u);
   return t < l1 ? a + (peak - a) * sm(t / (l1 || 1)) : t > L - l2 ? b + (peak - b) * sm((L - t) / (l2 || 1)) : peak;
@@ -7364,7 +7368,8 @@ function tR(n, t) {
       ),
       I)
     ) {
-      v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
+      // v6.6: no slab under a deck that lies on the ground (it showed as grey slabs over rivers / cuts)
+      Math.max(st, pt) > 1.7 && v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
       K.tunP && v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, v6T);
       for (let Ut of [-1, 1]) {
         // v3.5: the parapet is cut into ~5 m pieces and every piece that would stand on another deck at the same height
@@ -7384,6 +7389,10 @@ function tR(n, t) {
         for (let k = 0; k < np; k++) {
           const f0 = k / np, f1 = (k + 1) / np, fm = (f0 + f1) / 2, mx = Y + (J - Y) * fm + (yt[0] + (zt[0] - yt[0]) * fm) * At * Ut * 1.02, mz = Q + (ft - Q) * fm + (yt[1] + (zt[1] - yt[1]) * fm) * At * Ut * 1.02;
           if (deckUnder(K, mx, mz, st + (pt - st) * fm)) continue;
+          // v6.6: a ramp at ground level has no parapet (it ran across pavements, lanes and crossings of the road it
+          // joins), nor where a low deck lies over another ground road
+          const hm = st + (pt - st) * fm;
+          if (hm > -0.3 && (hm < 1.3 || (hm < 4.5 && v6OnGround(K, mx, mz)))) continue;
           const j0 = L(j, bt, f0), j1 = L(j, bt, f1), o0 = L(ot, ut, f0), o1 = L(ot, ut, f1), k0 = L(kt, Pt, f0), k1 = L(kt, Pt, f1), y0 = L(ye, Ze, f0), y1 = L(ye, Ze, f1);
           Ut > 0 ? v.quad(j1, j0, o0, o1, null) : v.quad(j0, j1, o1, o0, null);
           (Ut > 0 ? v.quad(k0, k1, y1, y0, null) : v.quad(k1, k0, y0, y1, null), v.quad(y0, y1, o1, o0, [0, 1, 0]));
@@ -13599,7 +13608,8 @@ function physCar(n, t) {
           break;
         }
     }
-    if (y.d > _ && !v && !b) {
+    // v6.6: open at ground level (a ramp touching down is part of the road it joins), walls on decks and in tunnels
+    if (y.d > _ && !v && !b && (M > 1.3 || M < -0.3)) {
       let w = (n.x - y.x) / (y.d || 1),
         E = (n.z - y.z) / (y.d || 1);
       ((n.x -= w * (y.d - _)), (n.z -= E * (y.d - _)));
@@ -28091,7 +28101,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, v6DeckSolve, v6LotFree, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,

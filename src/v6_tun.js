@@ -29,7 +29,7 @@ function v6TunY(e, s) {
   return y;
 }
 function edgeY(e, s) {
-  return (e.tunP ? v6TunY(e, s) : edgeY0(e, s)) + (e.dk ? v6DeckCorr(e, s) : 0);
+  return (e.tunP ? v6TunY(e, s) : edgeY0(e, s)) + (e.dk ? v6DeckCorr(e, s) : 0) + (e.kind === 'R' && !e.tunP ? v6RampW2(e, s) : 0);
 }
 // is s on this edge inside a covered part (a tunnel range)?
 function v6TunCovered(e, s) {
@@ -236,6 +236,11 @@ function v6TunBorderW(K, x, z, n, o, sd) {
     if (roadsNear(px, pz, 14, _v6bq).some((h) => h.e !== K && !h.e.dead && h.d < h.e.hw && !(h.e.elev && edgeY(h.e, h.s) > 3))) return Math.max(0, d - 1);
   }
   return w;
+}
+// is (x, z) on the carriageway of a ground-level road other than K?
+const _v6gq = [];
+function v6OnGround(K, x, z) {
+  return roadsNear(x, z, 14, _v6gq).some((h) => h.e !== K && !h.e.dead && h.d < h.e.hw + 1.5 && !(h.e.elev && Math.abs(edgeY(h.e, h.s)) > 0.6));
 }
 function v6TunFinish(T, grp) {
   if (!T.w) return;
