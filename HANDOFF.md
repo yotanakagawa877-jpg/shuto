@@ -453,3 +453,24 @@ pier beams at car height, water at a junction, similar faults where roads go und
 - Audit after the change: junction steps 5, clash samples ~10600 (most underground at tunnel junctions and ramps
   near the junction they share), 84 decks ending where the data stops.
 - Checks: 14 scenarios, 0 console errors / freezes (memstream timed out once under the 4-browser load: 173 s alone).
+
+## v6.9 (2026-12-22) — walk anywhere, props out of rails / roads / decks, ground roads
+- Walking (src/v6_walk.js): on foot the floor is the highest walkable surface within a 0.7 m step: elevated roads /
+  expressway decks, rail viaducts and tracks (not the subway tube), station platforms (elevated, grade, underground);
+  else the ground. Faces higher than a step are walls; walking off an edge more than 2.5 m high is stopped (jumping
+  still falls). Water is only blocked on the ground. Rail lookup: compact sorted typed-array grid of 32 m cells
+  (v6RailGrid / v6RailCell; a Map of arrays cost ~50 MB).
+- Platforms: station rooms have 「ホームに上がる」 (id 'plat', v6ToPlatform): out onto the platform of the station's
+  main line, facing along the track. At-grade stations (ys between -1 and 1.5) now get surface platforms; only stations
+  below -1 m get the underground box.
+- Props: rail viaduct piers not on another line's track nor under a deck; catenary masts not into a deck; monorail
+  piers not under decks; expressway piers not on tracks; big-station deck piers not on tracks; deck lamps not into a
+  deck above; street lamps / utility poles / trees not on tracks (v6Blocked); wires not across decks or tracks
+  (v6WireOK). Check: test/play/props.mjs (3637 props at 5 places: 2 lamps at 5.8-6.2 m from a track remain).
+- Ground roads: a building a ground carriageway runs through is cleared when its chunk is built (v6RoadThrough ->
+  clearBuilding -> open lot); audit test/play/groundaudit.mjs (95 samples / 51 places before).
+- Tunnels: no parapets / underside slabs below the ground (the tube walls contain the road; they stood as blocks
+  between roads in a shared tube); twins also between a covered and an open road when both are deep.
+- Decks ending in the air (84, data stops): a barrier with a yellow board across the end, and the physics stops cars.
+- Checks: 14 scenarios 0 errors / freezes (memstream alone 182 s); boot heap 386 MB (+13 MB rail grid); bootmem peak
+  827 MB, GPU buffers 232 MB. test/play/walk.mjs: deck, platform, onto the track, along the track.

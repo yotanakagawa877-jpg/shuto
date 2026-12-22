@@ -5523,7 +5523,7 @@ function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
   for (let [c, h] of W.rails.entries()) {
     // v6.5: underground stations (subway, and lines that run below the ground there)
     if (h.kind !== 'tram' && (h.kind === 'sub' || h.ys))
-      for (const m of h.st) m.x >= n && m.x < e && m.z >= t && m.z < i && (h.kind === 'sub' || h.ys[m.i] < 1.5) && v6SubPlat(h, m, s, o, r, a, l, f);
+      for (const m of h.st) m.x >= n && m.x < e && m.z >= t && m.z < i && (h.kind === 'sub' || h.ys[m.i] < -1) && v6SubPlat(h, m, s, o, r, a, l, f);
     if (h.kind === 'sub') continue;
     // bounding box test first (the v3.2 network has ~300k path points)
     if (!h.bb) {
@@ -5620,6 +5620,8 @@ function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
             J = g[0] + w * Q,
             ft = g[1] + E * Q;
           Z2(J, ft) ||
+            v6DeckBetween(J, ft, -0.5, b - 1.3, 1.6) ||
+            v6RailUnder(J, ft, b - 2.5, h) ||
             (s.box(J, 0, ft, 1.9, b - 1.3, 2.4, D, {
               noTop: !0,
             }),
@@ -5635,7 +5637,7 @@ function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
             for (let At of [-1, 1]) {
               if (Q & (At > 0 ? 1 : 2) || (Z[String(At)] && c > Z[String(At)].ri)) continue;
               let ct = Z[String(At)] ? (At > 0 ? q : G) : 4.8;
-              o.setColor(8225416).box(yt + S * At * ct, b, zt + T * At * ct, 0.22, 6.2, 0.22, D, {});
+              v6DeckBetween(yt + S * At * ct, zt + T * At * ct, b, b + 7, 0.8) || o.setColor(8225416).box(yt + S * At * ct, b, zt + T * At * ct, 0.22, 6.2, 0.22, D, {});
             }
             Q !== 3 && o.box(yt, b + 6, zt, 0.22, 0.22, 10, D + Math.PI / 2, {});
           }
@@ -5669,6 +5671,7 @@ function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
             G = g[0] + w * q,
             tt = g[1] + E * q;
           Z2(G, tt) ||
+            v6DeckBetween(G, tt, -0.5, b - 1.6, 1.2) ||
             (s.box(G, 0, tt, 1.5, b - 1.6, 1.5, D, {
               noTop: !0,
             }),
@@ -5783,7 +5786,7 @@ function Z2(n, t) {
   return onRoadP(n, t, 1);
 }
 function H9(n, t, e, i, s, o, r, a) {
-  if (n.ys && n.ys[t.i] < 1.5 && n.kind !== 'tram') return;
+  if (n.ys && n.ys[t.i] < -1 && n.kind !== 'tram') return;
   let l = n.ys ? n.ys[t.i] : n.y,
     f = n.kind === 'tram' ? 12 : n.kind === 'ats' ? 40 : Math.max(n.platHalf || 75, t.complex && t.complex.big ? 110 : 75),
     u = t.s,
@@ -6008,6 +6011,7 @@ function G9(n, t, e, i, s, o, r) {
   for (let x = -a.L * 0.3; x <= a.L * 0.3; x += 22)
     for (let m of [-a.D / 2 - 2, a.D / 2 + 2])
       Z2(a.x + a.dx * x + a.nx * m, a.z + a.dz * x + a.nz * m) ||
+        v6RailUnder(a.x + a.dx * x + a.nx * m, a.z + a.dz * x + a.nz * m, f - 1) ||
         (e.setColor(8226188).box(a.x + a.dx * x + a.nx * m, 0, a.z + a.dz * x + a.nz * m, 0.9, f, 0.9, l, {}),
         addProp(a.x + a.dx * x + a.nx * m, a.z + a.dz * x + a.nz * m, 0.6, f));
   for (let x = -a.L * 0.28; x <= a.L * 0.28; x += 11) o.push([a.x + a.dx * x, f - 0.6, a.z + a.dz * x, 1, 0.97, 0.9]);
@@ -7370,8 +7374,12 @@ function tR(n, t) {
       I)
     ) {
       // v6.6: no slab under a deck that lies on the ground (it showed as grey slabs over rivers / cuts)
-      (Math.max(st, pt) > 1.7 || Math.min(st, pt) < -0.3) && v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
+      Math.max(st, pt) > 1.7 && v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
       K.tunP && v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, v6T);
+      // v6.9: a barrier with chevron boards where a deck ends in the air
+      for (const [nd, at0, px, pz, py] of [[K.a, tt === 0, Y, Q, st], [K.b, tt === K.pts.length - 2, J, ft, pt]])
+        at0 && py > 1.5 && W.nodes[nd].edges.length === 1 &&
+          (v.box(px, py, pz, 0.5, 1.2, At * 2 + 0.7, Math.atan2(wt, Rt), {}), M.setColor([0.95, 0.75, 0.1]).box(px, py + 1.2, pz, 0.12, 0.5, At * 2 - 0.5, Math.atan2(wt, Rt), {}));
       for (let Ut of [-1, 1]) {
         // v3.5: the parapet is cut into ~5 m pieces and every piece that would stand on another deck at the same height
         // (a ramp merging into / leaving the main line) is left out — no walls running through the carriageway
@@ -7394,6 +7402,8 @@ function tR(n, t) {
           // joins), nor where a low deck lies over another ground road
           const hm = st + (pt - st) * fm;
           if (hm > -0.3 && (hm < 1.3 || (hm < 4.5 && v6OnGround(K, mx, mz)))) continue;
+          // below the ground the tube / cut walls are the barrier (parapets stood as blocks between roads in a shared tube)
+          if (hm < -0.3) continue;
           const j0 = L(j, bt, f0), j1 = L(j, bt, f1), o0 = L(ot, ut, f0), o1 = L(ot, ut, f1), k0 = L(kt, Pt, f0), k1 = L(kt, Pt, f1), y0 = L(ye, Ze, f0), y1 = L(ye, Ze, f1);
           Ut > 0 ? v.quad(j1, j0, o0, o1, null) : v.quad(j0, j1, o1, o0, null);
           (Ut > 0 ? v.quad(k0, k1, y1, y0, null) : v.quad(k1, k0, y0, y1, null), v.quad(y0, y1, o1, o0, [0, 1, 0]));
@@ -7405,7 +7415,7 @@ function tR(n, t) {
           j = Q + (ft - Q) * qt,
           bt = st + (pt - st) * qt;
         // v6.6: piers only under decks high enough for traffic under the cap beam (it hung at car height)
-        if (bt < 6.5 || Lp(re, j, 2.2, K, bt - 2)) continue;
+        if (bt < 6.5 || Lp(re, j, 2.2, K, bt - 2) || v6RailUnder(re, j, bt - 2)) continue;
         {
           let ut = [];
           roadsNear(re, j, 26, ut);
@@ -7442,7 +7452,7 @@ function tR(n, t) {
           let re = Y + (J - Y) * 0.5 + yt[0] * Ut * (At + 0.2),
             j = Q + (ft - Q) * 0.5 + yt[1] * Ut * (At + 0.2);
           if (deckUnder(K, re, j, (st + pt) / 2) || deckUnder(K, Y + (J - Y) * 0.5 + yt[0] * Ut * (At - 0.6), Q + (ft - Q) * 0.5 + yt[1] * Ut * (At - 0.6), (st + pt) / 2)) continue;
-          (S.push([re, (st + pt) / 2 + 9, j, 1, 0.82, 0.55]), M.setColor(8159365).box(re, (st + pt) / 2, j, 0.25, 9.3, 0.25, 0, {}));
+          v6DeckBetween(re, j, (st + pt) / 2 + 0.5, (st + pt) / 2 + 10.5, 0.6) || (S.push([re, (st + pt) / 2 + 9, j, 1, 0.82, 0.55]), M.setColor(8159365).box(re, (st + pt) / 2, j, 0.25, 9.3, 0.25, 0, {}));
         }
       continue;
     }
@@ -7556,6 +7566,7 @@ function tR(n, t) {
           ot = re + Rt * j * po;
         !S0(bt, ot) ||
           Lp(bt, ot, 3, null, 14) ||
+          v6Blocked(bt, ot, 11.5, 0.8) ||
           (nar ? v6OtherRoad(bt, ot, K) : onRoadP(bt, ot, 0.3)) ||
           (y.setColor(11118238).cyl(bt, 0, ot, 0.17, 11.5, 6, !0),
           addProp(bt, ot, 0.2, 11.5),
@@ -7610,6 +7621,8 @@ function tR(n, t) {
   let k = W.bld;
   for (let q of _R2) {
     let G = q * 9;
+    // v6.9: a building a ground road runs through is taken out (it becomes an open lot)
+    r(k[G], k[G + 1]) && k[G + 6] >= 0.5 && v6RoadThrough(G) && clearBuilding(G);
     r(k[G], k[G + 1]) && dR(q, m, g, M, y, b, w, C, S);
   }
   for (let q of W.cleared) r(q.x, q.z) && nR(q, y, f, M, _);
@@ -7949,7 +7962,7 @@ var fR = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(),
   bo = fR.attributes.position.array;
 function ag(n, t, e, i, s, o, r, st) {
   // v6.8: no tree under a deck lower than its crown (they grew through low ramps)
-  if (onRoadP(e, i, 0.5) || Lp(e, i, 5.5, null, 15)) return;
+  if (onRoadP(e, i, 0.5) || Lp(e, i, 5.5, null, 15) || v6Blocked(e, i, 8, 2.5)) return;
   // v6.4: species (イチョウ / ケヤキ / サクラ / evergreen) and the season
   const sp = o == null && !r ? v6TreeSp(e, i, st) : o === 13152826 ? 1 : 0, se = sp ? v6TreeSeason(sp) : null;
   let a = (2.6 + Re(e, i) * 1.2) * s * (sp === 1 ? 1.15 : sp === 2 ? 1.3 : sp === 3 ? 0.8 : 1);
@@ -8215,7 +8228,7 @@ function xR(n) {
   for (let i = 0; i + 1 < n.length; i++) {
     let s = n[i],
       o = n[i + 1];
-    if (s[3] === o[3] && !(Math.hypot(s[0] - o[0], s[1] - o[1]) > 45))
+    if (s[3] === o[3] && !(Math.hypot(s[0] - o[0], s[1] - o[1]) > 45) && v6WireOK(s[0], s[1], o[0], o[1], 10.5))
       for (let [r, a] of [
         [10.5, -0.6],
         [10.5, 0.6],
@@ -13614,6 +13627,11 @@ function physCar(n, t) {
           b = !0;
           break;
         }
+    }
+    // v6.9: a deck that ends in the air (the data stops there) has a barrier across its end
+    {
+      const E = y.e, endA = y.s < 1.2 && W.nodes[E.a].edges.length === 1 && M > 1.5, endB = y.s > E.len - 1.2 && W.nodes[E.b].edges.length === 1 && M > 1.5;
+      if (endA || endB) { const q = edgePos(E, endA ? 1.2 : E.len - 1.2, {}); ((n.x = q.x + (n.x - y.x)), (n.z = q.z + (n.z - y.z)), v5WallResp(n, endA ? q.dx : -q.dx, endA ? q.dz : -q.dz, 'deck')); }
     }
     // v6.6: open at ground level (a ramp touching down is part of the road it joins), walls on decks and in tunnels
     if (y.d > _ && !v && !b && (M > 1.3 || M < -0.3)) {
@@ -20356,12 +20374,17 @@ function updFoot(n) {
     !player_P.interior && !player_P.deck && collideBuildings(player_P, 0.35, player_P.y - 0.18),
     !player_P.interior &&
       !player_P.deck &&
-      (isWaterAt(player_P.x, player_P.z) && !JC(player_P.x, player_P.z) && ((player_P.x = d), (player_P.z = p)),
+      (player_P.y < 1 && isWaterAt(player_P.x, player_P.z) && !JC(player_P.x, player_P.z) && v6WalkY(player_P.x, player_P.z, player_P.y) < 0.5 && ((player_P.x = d), (player_P.z = p)),
       (player_P.x = It(player_P.x, xn.x0, xn.x1)),
       (player_P.z = It(player_P.z, xn.z0, xn.z1))),
     (player_P.vy -= 22 * n),
     (player_P.y += player_P.vy * n));
-  let x = player_P.interior ? player_P.interior.by : player_P.deck ? player_P.deck.y : groundAt(player_P.x, player_P.z);
+  // v6.9: walking (not jumping) off a deck, viaduct or platform edge stops at the edge like a parapet / fence
+  // and a platform face / deck edge higher than a step is a wall
+  if (!player_P.interior && !player_P.deck && (v6WalkY(player_P.x, player_P.z, player_P.y), WALK.wall)) ((player_P.x = d), (player_P.z = p));
+  if (!player_P.interior && !player_P.deck && player_P.onGround && player_P.y > 1.5 && v6WalkY(player_P.x, player_P.z, player_P.y + 0.05) < player_P.y - 2.5)
+    ((player_P.x = d), (player_P.z = p), (player_P.y = Math.max(player_P.y, v6WalkY(d, p, player_P.y + 0.05))));
+  let x = player_P.interior ? player_P.interior.by : player_P.deck ? player_P.deck.y : v6WalkY(player_P.x, player_P.z, player_P.y);
   (player_P.y <= x ? ((player_P.y = x), (player_P.vy = 0), (player_P.onGround = !0)) : (player_P.onGround = !1),
     t.jump && player_P.onGround && ((player_P.vy = 6.6), (player_P.onGround = !1)),
     (player_P.speed = f * c),
@@ -21575,6 +21598,9 @@ function oz(n) {
         label: 'F\uFF1A\u6539\u672D\u3092\u901A\u3063\u3066\u96FB\u8ECA\u306B\u4E57\u308B',
         id: 'trains',
       }),
+      // v6.9: up to the platform on foot
+      o.push({ x: 8, z: -5, r: 2.2, label: 'F\uFF1A\u30DB\u30FC\u30E0\u306B\u4E0A\u304C\u308B', id: 'plat' }),
+      a(i, 3123455, 8, 2.2, -6.9, 2.4, 0.5, 0.05),
       a(e, 8028038, -12, 0, 6, 5, 1.1, 2),
       a(i, 16771504, -12, 1.1, 6, 5, 0.6, 2),
       r.push([-12, 6, 5, 2]),
@@ -28108,7 +28134,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,
@@ -29034,6 +29060,7 @@ var ro = (n) => (G.money < n ? (toast('\u304A\u91D1\u304C\u8DB3\u308A\u307E\u305
 function doAction(n, t) {
   let e = P.interior;
   if (n === 'exit') exit();
+  else if (n === 'plat') e && e.door && v6ToPlatform(e.door.S);
   else if (n === 'save') saveGame();
   else if (n === 'buy') {
     if (G.money < 150) {

@@ -269,7 +269,7 @@ function v6TunTwin(K, x, z, n, sd, y, W0, cov) {
   for (const d of [W0 - 0.6, W0 + 1.5, W0 + 3.5, W0 + 6]) {
     const px = x + n[0] * d * sd, pz = z + n[1] * d * sd;
     for (const h of roadsNear(px, pz, 14, _v6bq)) {
-      if (h.e === K || !h.e.tunP || h.d > h.e.hw + 1.5 || !!v6TunCovered(h.e, h.s) !== !!cov) continue;
+      if (h.e === K || !h.e.tunP || h.d > h.e.hw + 1.5 || (!!v6TunCovered(h.e, h.s) !== !!cov && !(y < -4.5 && edgeY(h.e, h.s) < -4.5))) continue;
       const dy = Math.abs(edgeY(h.e, h.s) - y);
       if (dy > (cov ? 5 : 2.5) || edgeY(h.e, h.s) > -0.3) continue;
       const off = ((h.x - x) * n[0] + (h.z - z) * n[1]) * sd;

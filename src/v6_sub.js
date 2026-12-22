@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------------------------------------------
 function v6SubPlat(n, t, e, i, s, o, r, a) {
   const l = n.ys ? n.ys[t.i] : n.y;
-  if (!(l < 1.5)) return;
+  if (!(l < -1)) return;
   const f = Math.max(n.platHalf || 75, 75) * 0.8, u = t.s, c = 3.4, h = 5.1, b = l + 1.05, H = 4.2, WD = h + c / 2 + 0.25;
   const col = new THREE.Color(n.color).toArray(), code = (n.code || '') + String(n.st.indexOf(t) + 1).padStart(2, '0');
   const P = {};
