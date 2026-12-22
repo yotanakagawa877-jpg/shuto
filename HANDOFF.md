@@ -493,3 +493,14 @@ pier beams at car height, water at a junction, similar faults where roads go und
 - deck re-solved (2833 edges).
 - Checks: 13 scenarios 0 errors / freezes; expwall 40 drives 0 failures; taxiroute 渋谷→東京駅 940 s, 池袋→銀座
   927 s, 新宿→六本木 1184 s, all arrived (the ride watchdog is not active in that test).
+
+## v6.11 (2026-12-22) — the remaining items
+- Steep ramps: grade relaxation of X / R junction heights at load (end of v6RampRepair): node heights move so no deck
+  edge climbs more than 8.5 % end to end; fixed: nodes at ground roads and of tunnel edges; ramp ends where the data
+  stops are kept as low as the grade allows. Tunnels: a junction is never deeper than 9 % of its road distance (up to
+  400 m) from the nearest ground-road node (TUN.gDist). Ramp chains steeper than 10 % on average: 41 -> 1 (10 m at
+  10 %).
+- Network gaps: v6GraphHeal snaps within 40 m (was 14): main-road edges outside the connected network 792 -> 63 (the
+  rest are single short links with no road within 40 m at their level).
+- deck re-solved (2898 edges); icaudit: junction steps 10, decks ending where the data stops 90.
+- Checks: 13 scenarios 0 errors / freezes, expwall 40 drives 0 failures.

@@ -104,6 +104,24 @@ function v6TunInit(tun) {
     o.up <= 2 && o.len < 450 && ((e.tunDp = -5.2), (e.tunDi = -5.6));
     ((e.tunR = r), (e.tunP = !0), cand.add(e));
   }
+  // v6.11: distance along the road graph (up to 400 m) from the nearest node at a ground road without a tunnel: a
+  // junction cannot be deeper than 9 % of that (ramps from the main tube up to the street were 11-23 %)
+  const gDist = new Map();
+  {
+    const isG = (n) => W.nodes[n].edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R' && !f.tunR && !f.elev; });
+    const hp = [];
+    for (const e of W.edges) if (e && !e.dead && (e.kind === 'R' || e.kind === 'X' || tun[e.i])) for (const n of [e.a, e.b]) isG(n) && !gDist.has(n) && (gDist.set(n, 0), hp.push(n));
+    for (let k = 0; k < hp.length; k++) {
+      const n = hp[k], d0 = gDist.get(n);
+      for (const ei of W.nodes[n].edges) {
+        const f = W.edges[ei];
+        if (!f || f.dead || f.tile || (f.kind !== 'X' && f.kind !== 'R' && !tun[ei])) continue;
+        const o = f.a === n ? f.b : f.a, d = d0 + f.len;
+        d < 400 && d < (gDist.get(o) ?? 1e9) && (gDist.set(o, d), hp.push(o));
+      }
+    }
+  }
+  TUN.gDist = gDist;
   // junction depths: relax a few rounds over the edges around the tunnels
   for (let it = 0; it < 10; it++) {
     let ch = 0;
@@ -114,9 +132,10 @@ function v6TunInit(tun) {
         // v6.7: a junction with a ground road that has no tunnel of its own stays at the ground: the ramp portal is
         // there (the depth used to spread into 山手通り etc., which sank into the ground over the C2 ramps)
         if (N.edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R' && !f.tunR; })) continue;
-        const o = TUN.nd.get(nid);
-        if (o === void 0 || y < o - 0.01) {
-          TUN.nd.set(nid, y);
+        const o = TUN.nd.get(nid), gd = gDist.get(nid), yy = gd === void 0 ? y : Math.max(y, -0.09 * gd);
+        if (yy > base - 0.3) continue;
+        if (o === void 0 || yy < o - 0.01) {
+          TUN.nd.set(nid, yy);
           ch++;
           for (const ei of N.edges) { const f = W.edges[ei]; f && !f.tile && ((f.tunP = !0), cand.add(f)); }
         }

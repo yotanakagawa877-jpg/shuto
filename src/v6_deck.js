@@ -273,6 +273,47 @@ function v6RampRepair() {
     moved += ch;
   }
   for (const [n, L] of free) for (const e of L) e.a === n ? (e.ya = W.nodes[n].y) : (e.yb = W.nodes[n].y);
+  // v6.11 grade relaxation over the expressway graph: node heights of X / R junctions move so no deck edge climbs
+  // more than 8.5 % (end to end). Fixed: nodes at ground roads, nodes of tunnel edges. Dead-end stubs take their
+  // neighbour's height (the barrier is at the end). Lowering propagates along the main line where a ramp lands too
+  // close to a junction (the "12 m" main-line heights there are mostly the default deck height, not survey data).
+  {
+    const GR = 0.085, fixedN = new Set(), nodes = new Set();
+    for (const e of W.edges) {
+      if (!e || e.dead || (e.kind !== 'X' && e.kind !== 'R')) continue;
+      nodes.add(e.a), nodes.add(e.b);
+      e.tunR && (fixedN.add(e.a), fixedN.add(e.b));
+    }
+    for (const n of nodes) {
+      const N = W.nodes[n];
+      N.edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R'; }) && fixedN.add(n);
+    }
+    const y = (n) => W.nodes[n].y || 0;
+    let moved = 0;
+    for (let it = 0; it < 60; it++) {
+      let ch = 0;
+      for (const n of nodes) {
+        if (fixedN.has(n)) continue;
+        const N = W.nodes[n], E = N.edges.map((ei) => W.edges[ei]).filter((f) => f && !f.dead && (f.kind === 'X' || f.kind === 'R'));
+        if (!E.length) continue;
+        if (E.length === 1) {
+          // a stub that ends where the data stops
+          // (kept as low as the grade allows: a ramp end where the data stops still comes down towards the ground)
+          const o = E[0].a === n ? E[0].b : E[0].a, L1 = Math.max(5, E[0].len), t = Math.min(Math.max(y(n), y(o) - GR * L1), y(o) + GR * L1);
+          Math.abs(y(n) - t) > 0.05 && ((N.y = t), ch++);
+          continue;
+        }
+        let lo = -1e9, hi = 1e9;
+        for (const f of E) { const o = f.a === n ? f.b : f.a, L = Math.max(5, f.len); ((lo = Math.max(lo, y(o) - GR * L)), (hi = Math.min(hi, y(o) + GR * L))); }
+        const v = lo <= hi ? Math.min(Math.max(y(n), lo), hi) : (lo + hi) / 2;
+        Math.abs(v - y(n)) > 0.05 && ((N.y = v), ch++);
+      }
+      moved += ch;
+      if (!ch) break;
+    }
+    for (const e of W.edges) if (e && !e.dead && (e.kind === 'X' || e.kind === 'R')) ((e.ya = W.nodes[e.a].y), (e.yb = W.nodes[e.b].y));
+    DECK.relax = moved;
+  }
   DECK.fix = fixed;
   DECK.free = free.length;
 }
@@ -380,9 +421,9 @@ function v6GraphHeal() {
   for (let i = 0; i < N; i++) {
     if (comp[i] < 0 || comp[i] === big || joined.has(comp[i])) continue;
     const A = W.nodes[i];
-    let best = -1, bd = 14;
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dz = -1; dz <= 1; dz++)
+    let best = -1, bd = 40;
+    for (let dx = -3; dx <= 3; dx++)
+      for (let dz = -3; dz <= 3; dz++)
         for (const j of gr.get((Math.floor(A.x / 16) + dx) * 65536 + Math.floor(A.z / 16) + dz) || []) {
           const B = W.nodes[j], d = Math.hypot(B.x - A.x, B.z - A.z);
           d < bd && Math.abs((B.y || 0) - (A.y || 0)) < 1 && ((bd = d), (best = j));
