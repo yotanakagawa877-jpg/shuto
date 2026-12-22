@@ -188,11 +188,13 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     // lanes, no slit to the city above)
     const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, nm = [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], WS = { '-1': W0, 1: W0 };
     for (const sd of [-1, 1]) WS[sd] = W0 + v6TunTwin(K, xm, zm, nm, sd, (y0 + y1) / 2, W0, cov);
+    // a shared tube has one ceiling: at the higher road's height + 6.3 (no steps where two tubes meet)
+    const tw = WS[-1] > W0 + 0.01 || WS[1] > W0 + 0.01, dyT = tw ? Math.max(0, TUN.twTop - (y0 + y1) / 2) : 0, hf2 = (y) => Math.min(H + dyT, -y - 0.45);
     for (const sd of [-1, 1]) {
       const twin = WS[sd] > W0 + 0.01, W0s = WS[sd];
       // an open-cut wall under another road's carriageway stays flush with it (no slab across that road)
       const flush = !cov && (Math.max(y0, y1) > -1.2 || v6TunBorderW(K, (x0 + x1) / 2, (z0 + z1) / 2, [(n0[0] + n1[0]) / 2, (n0[1] + n1[1]) / 2], W0 * sd - 1 * sd, sd) === 0);
-      const o = W0s * sd, top0 = cov ? y0 + hf(y0) : flush ? 0.03 : 0.6, top1 = cov ? y1 + hf(y1) : flush ? 0.03 : 0.6;
+      const o = W0s * sd, top0 = cov ? y0 + hf2(y0) : flush ? 0.03 : 0.6, top1 = cov ? y1 + hf2(y1) : flush ? 0.03 : 0.6;
       // shoulder floor between the carriageway and a wall set further out (narrow one-lane edges; not over a twin)
       if (W0 > At + 0.6 && !twin) {
         w.setColor([0.2, 0.2, 0.21]);
@@ -234,7 +236,7 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
         }
       } else if (k % 2 === 0) {
         // lights along the upper wall
-        const p = 0.5, L0 = at(x0, z0, n0, o - 0.05 * sd, y0 + hf(y0) - 0.9), L1 = at(x0 + (x1 - x0) * p, z0 + (z1 - z0) * p, n0, o - 0.05 * sd, y0 + (y1 - y0) * p + hf(y0) - 0.9);
+        const p = 0.5, L0 = at(x0, z0, n0, o - 0.05 * sd, y0 + hf2(y0) - 0.9), L1 = at(x0 + (x1 - x0) * p, z0 + (z1 - z0) * p, n0, o - 0.05 * sd, y0 + (y1 - y0) * p + hf(y0) - 0.9);
         const L2 = [L1[0], L1[1] + 0.25, L1[2]], L3 = [L0[0], L0[1] + 0.25, L0[2]];
         sd > 0 ? T.l.quad(L1, L0, L3, L2, null) : T.l.quad(L0, L1, L2, L3, null);
       }
@@ -242,7 +244,7 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     if (cov) {
       // ceiling (faces down)
       w.setColor([0.32, 0.32, 0.31]);
-      const a = at(x0, z0, n0, -WS[-1], y0 + hf(y0)), b = at(x0, z0, n0, WS[1], y0 + hf(y0)), c = at(x1, z1, n1, WS[1], y1 + hf(y1)), d = at(x1, z1, n1, -WS[-1], y1 + hf(y1));
+      const a = at(x0, z0, n0, -WS[-1], y0 + hf2(y0)), b = at(x0, z0, n0, WS[1], y0 + hf2(y0)), c = at(x1, z1, n1, WS[1], y1 + hf2(y1)), d = at(x1, z1, n1, -WS[-1], y1 + hf2(y1));
       w.quad(a, d, c, b, [0, -1, 0]);
     }
     // portal head wall where the cover starts / ends: from the tube roof up to the ground
@@ -263,6 +265,7 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
 // extra width on side sd to enclose another sunken road beside this one (0 = none)
 function v6TunTwin(K, x, z, n, sd, y, W0, cov) {
   let ext = 0;
+  sd < 0 && (TUN.twTop = -1e9);
   for (const d of [W0 - 0.6, W0 + 1.5, W0 + 3.5, W0 + 6]) {
     const px = x + n[0] * d * sd, pz = z + n[1] * d * sd;
     for (const h of roadsNear(px, pz, 14, _v6bq)) {
@@ -270,7 +273,7 @@ function v6TunTwin(K, x, z, n, sd, y, W0, cov) {
       const dy = Math.abs(edgeY(h.e, h.s) - y);
       if (dy > (cov ? 5 : 2.5) || edgeY(h.e, h.s) > -0.3) continue;
       const off = ((h.x - x) * n[0] + (h.z - z) * n[1]) * sd;
-      off > 0 && (ext = Math.max(ext, off + Math.max(3.9, h.e.hw + 0.45) - W0));
+      off > 0 && ((ext = Math.max(ext, off + Math.max(3.9, h.e.hw + 0.45) - W0)), (TUN.twTop = Math.max(TUN.twTop, edgeY(h.e, h.s))));
     }
   }
   return Math.min(ext, 16);

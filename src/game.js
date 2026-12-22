@@ -7555,7 +7555,7 @@ function tR(n, t) {
           bt = qt - wt * j * po,
           ot = re + Rt * j * po;
         !S0(bt, ot) ||
-          Lp(bt, ot) ||
+          Lp(bt, ot, 3, null, 14) ||
           (nar ? v6OtherRoad(bt, ot, K) : onRoadP(bt, ot, 0.3)) ||
           (y.setColor(11118238).cyl(bt, 0, ot, 0.17, 11.5, 6, !0),
           addProp(bt, ot, 0.2, 11.5),
@@ -7948,7 +7948,8 @@ function e_(n, t, e, i, s) {
 var fR = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(),
   bo = fR.attributes.position.array;
 function ag(n, t, e, i, s, o, r, st) {
-  if (onRoadP(e, i, 0.5)) return;
+  // v6.8: no tree under a deck lower than its crown (they grew through low ramps)
+  if (onRoadP(e, i, 0.5) || Lp(e, i, 5.5, null, 15)) return;
   // v6.4: species (イチョウ / ケヤキ / サクラ / evergreen) and the season
   const sp = o == null && !r ? v6TreeSp(e, i, st) : o === 13152826 ? 1 : 0, se = sp ? v6TreeSeason(sp) : null;
   let a = (2.6 + Re(e, i) * 1.2) * s * (sp === 1 ? 1.15 : sp === 2 ? 1.3 : sp === 3 ? 0.8 : 1);

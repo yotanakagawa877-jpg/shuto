@@ -439,3 +439,17 @@ pier beams at car height, water at a junction, similar faults where roads go und
   1.2 m of the ground (no wedges in the road it joins); deck undersides drawn again for tunnel roads.
 - Water: inland (no water within 12 m in the land mask) the water plane is 4 m under the ground (holes never show it).
 - Tests: icaudit.mjs also counts ramps under a connected deck and low decks over ground roads.
+
+## v6.8 (2026-12-22) — remaining expressway items
+- Grade limit (v6DeckGrade in the deck solver, before and after the separation passes): no 5 m step of an elevated
+  edge steeper than max(8 %, 1.15 x its average grade), ends fixed; samples a "low deck over a ground road" rule put on
+  the road / lifted clear stay put (e.dkFixL). Measured on the per-edge peaks: grades > 10 % 1678 -> ~800 (of 1678
+  only ~40 ramp chains are really that steep on average).
+- Ramp spreading (v6RampSpread) also at the ground end of a ramp: points lying on the road it lands on are moved beside
+  it.
+- Shared tubes: one ceiling at the higher road's height (no ceiling steps where a ramp tube joins the main tube).
+- Street trees (crown radius) not within 5.5 m of a deck lower than 15 m; street lamps / utility poles not under decks
+  lower than 11 / 14 m (they grew through low ramps).
+- Audit after the change: junction steps 5, clash samples ~10600 (most underground at tunnel junctions and ramps
+  near the junction they share), 84 decks ending where the data stops.
+- Checks: 14 scenarios, 0 console errors / freezes (memstream timed out once under the 4-browser load: 173 s alone).

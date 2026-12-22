@@ -36,8 +36,10 @@ function v6DeckApply(dk) {
 function v6DeckSolve() {
   const ST = DECK.ST, G = DECK.G, out = {}, q = [], p = {}, pf = {};
   let nCon = 0;
-  for (const e of W.edges) e.dk && (e.dk = null);   // solve from the plain profiles
+  for (const e of W.edges) (e.dk && (e.dk = null), (e.dkFixL = null));   // solve from the plain profiles
   const acc = new Map();
+  // v6.8: grade limit (v6DeckGrade) before and after the separation passes
+  v6DeckGrade(acc, ST);
   for (let pass = 0; pass < 3; pass++) {
     const r = v6DeckPass(ST, G, q, p, pf);
     for (const [e, c] of r) {
@@ -48,6 +50,7 @@ function v6DeckSolve() {
     }
     if (!r.size) break;
   }
+  v6DeckGrade(acc, ST);
   W.edges.forEach((e, ei) => {
     const o = acc.get(e);
     if (!o) return;
@@ -55,6 +58,38 @@ function v6DeckSolve() {
     v.some((x) => x) && ((out[ei] = v), nCon++);
   });
   return { dk: out, n: nCon };
+}
+// grade limit: no 5 m step steeper than max(8 %, 1.15 x the edge's average grade); the ends stay put. (The profiles
+// had local grades over 10 % on 1678 decks although only ~40 ramp chains really climb that steeply on average.)
+function v6DeckGrade(acc, ST) {
+  for (const e of W.edges) {
+    if (!e || e.dead || e.tile || !e.elev || e.len < 12) continue;
+    const n = Math.floor(e.len / ST) + 1, S = [], Y = [];
+    for (let i = 0; i < n; i++) S.push(Math.min(e.len, i * ST));
+    S[S.length - 1] < e.len - 0.01 && S.push(e.len);
+    for (const s of S) Y.push(edgeY(e, s));
+    const m = S.length, Gm = Math.max(0.08, (1.15 * Math.abs(Y[m - 1] - Y[0])) / e.len);
+    let steep = !1;
+    for (let i = 1; i < m; i++) Math.abs(Y[i] - Y[i - 1]) > Gm * (S[i] - S[i - 1]) + 0.01 && (steep = !0);
+    if (!steep) continue;
+    const T = Y.slice(), F = e.dkFixL;
+    for (let it = 0; it < 60; it++) {
+      let ch = 0;
+      for (let i = 1; i < m - 1; i++) {
+        // a low deck over a ground road was put on the road (or lifted clear of it): that stays
+        if (F && F.has(i)) continue;
+        const lo = Math.max(T[i - 1] - Gm * (S[i] - S[i - 1]), T[i + 1] - Gm * (S[i + 1] - S[i])), hi = Math.min(T[i - 1] + Gm * (S[i] - S[i - 1]), T[i + 1] + Gm * (S[i + 1] - S[i]));
+        const v = lo <= hi ? Math.min(Math.max(T[i], lo), hi) : (lo + hi) / 2;
+        Math.abs(v - T[i]) > 1e-3 && ((T[i] = v), ch++);
+      }
+      if (!ch) break;
+    }
+    const o = acc.get(e) || new Float32Array(n);
+    for (let i = 1; i < n && i < m - 1; i++) o[i] += T[i] - Y[i];
+    acc.set(e, o);
+    e.dk = o;
+    DECK.graded = (DECK.graded || 0) + 1;
+  }
 }
 function v6DeckPass(ST, G, q, p, pf) {
   const res = new Map();
@@ -102,6 +137,7 @@ function v6DeckPass(ST, G, q, p, pf) {
         // a low deck running along over a ground road: down onto it, or high enough to drive under
         if (cosA >= 0.88 && !f.elev && y > 1.3 && y < 5.4 && h.d < e.hw + f.hw - 0.8) {
           y < 3 || near ? (isNaN(eq[i]) && (eq[i] = 0.05)) : (lo[i] = Math.max(lo[i], 5.6));
+          (e.dkFixL || (e.dkFixL = new Set())).add(i);
           any = !0;
           continue;
         }
@@ -131,6 +167,8 @@ function v6DeckPass(ST, G, q, p, pf) {
       let t = base[i];
       isNaN(eq[i]) || (t = eq[i]);
       t = Math.min(Math.max(t, lo[i]), hi[i]);
+      // remembered for the final grade limit: these samples keep their height
+      
       c[i] = t - base[i];
       Math.abs(c[i]) > 0.05 && (has = !0);
     }
@@ -261,11 +299,15 @@ function v6RampSpread() {
   let moved = 0;
   const done = new Set();
   W.nodes.forEach((N, ni) => {
-    const xs = N.edges.map((ei) => W.edges[ei]).filter((e) => e.kind === 'X');
-    if (!xs.length) return;
-    // main-line polylines near the node: its X edges and the X edges next to them
+    // v6.8: also at the ground end of a ramp: the road it lands on (OSM draws the last 100-200 m of a ramp on top of
+    // the road's carriageway, so the descending deck lay as a slab over the lanes)
+    let xs = N.edges.map((ei) => W.edges[ei]).filter((e) => e.kind === 'X');
+    if (!xs.length) xs = N.edges.map((ei) => W.edges[ei]).filter((e) => e.kind === 'A' || e.kind === 'B' || e.kind === 'L');
+    if (!xs.length || !N.edges.some((ei) => W.edges[ei].kind === 'R')) return;
+    const kk = xs[0].kind;
+    // main-line polylines near the node: its edges of that kind and the ones next to them
     const mains = new Set(xs);
-    for (const e of xs) for (const n of [e.a, e.b]) for (const ei of W.nodes[n].edges) W.edges[ei].kind === 'X' && mains.add(W.edges[ei]);
+    for (const e of xs) for (const n of [e.a, e.b]) for (const ei of W.nodes[n].edges) W.edges[ei].kind === kk && mains.add(W.edges[ei]);
     const hwX = Math.max(...xs.map((e) => e.hw));
     // walk the ramp chains leaving this node
     for (const ei0 of N.edges) {
