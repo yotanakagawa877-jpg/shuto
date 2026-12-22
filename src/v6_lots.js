@@ -63,8 +63,9 @@ function v6FillLots(rc, y, M, _, P) {
         // stalls along x (2.5 m wide, 5 m deep): white lines and a wheel stop per stall
         y.setColor([0.86, 0.86, 0.82]);
         for (let u = a + 0.25; u < c; u += 2.5) y.quad([u, 0.05, b + 6.2], [u + 0.12, 0.05, b + 6.2], [u + 0.12, 0.05, b + 1.2], [u, 0.05, b + 1.2], [0, 1, 0]);
-        y.setColor([0.55, 0.55, 0.52]);
-        for (let u = a + 0.85; u + 1.4 < c; u += 2.5) y.box(u + 0.7, 0.03, b + 1.7, 1.3, 0.12, 0.16, 0, {});
+        // wheel stops as flat strips (a box each cost 12 triangles per stall)
+        y.setColor([0.62, 0.62, 0.58]);
+        for (let u = a + 0.85; u + 1.4 < c; u += 2.5) y.quad([u, 0.06, b + 1.78], [u + 1.3, 0.06, b + 1.78], [u + 1.3, 0.06, b + 1.62], [u, 0.06, b + 1.62], [0, 1, 0]);
         // one sign and pay machine per block, at the first lot cell that touches a road side
         if (!signs.has(bx * 65536 + bz) && (!isFree(x, z - C) || !isFree(x - C, z))) {
           signs.add(bx * 65536 + bz);

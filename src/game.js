@@ -3057,6 +3057,7 @@ function initWorld(n, t) {
     })));
   v6GraphHeal();
   v6RampSpread();
+  v6RampOffRoads();
   rgBuild();
   {
     let c = (M) => M.kind === 'R',
@@ -7136,7 +7137,7 @@ function lg(n, t, e = 6) {
       g > s.lod + un * 0.7 || (inBounds(x, m, 900) && f.push([d, p, g, g < s.view + un * 0.4]));
     }
   f.sort((c, h) => c[2] - h[2]);
-  let u = new Set();
+  let u = new Set(), nb = 0;
   for (let [c, h, d, p] of f) {
     let x = Np(c, h);
     u.add(x);
@@ -7149,7 +7150,9 @@ function lg(n, t, e = 6) {
         far: null,
       }),
       w0.set(x, m)),
-      p && !m.near && performance.now() - i < e && ((m.near = terrBuild(() => tR(c, h))), freezeStatic(m.near), R.scene.add(m.near)),
+      // v6.12: on low quality at most one detailed chunk per frame (bursts of chunk builds left hundreds of MB of
+      // garbage at once: the peak that ended the iPhone session on a train)
+      p && !m.near && performance.now() - i < e && !(s === Tv.low && nb >= 1) && (nb++, (m.near = terrBuild(() => tR(c, h))), freezeStatic(m.near), R.scene.add(m.near)),
       !m.far && !(p && m.near) && performance.now() - i < e && ((m.far = terrBuild(() => Q9(c, h), 999)), freezeStatic(m.far), R.scene.add(m.far)),
       m.near && (m.near.visible = p),
       m.far && (m.far.visible = !(p && m.near)));
@@ -7159,7 +7162,8 @@ function lg(n, t, e = 6) {
     if (h.near && !h.near.visible) {
       let d = (h.cx + 0.5) * un,
         p = (h.cz + 0.5) * un;
-      Math.hypot(d - n, p - t) > s.view + un * 1.3 && (og(h.near), (h.near = null));
+      // v6.12: on low quality (phones) detailed chunks are dropped sooner (memory: ~30 % fewer kept while moving)
+      Math.hypot(d - n, p - t) > s.view + un * (s === Tv.low ? 0.6 : 1.3) && (og(h.near), (h.near = null));
     }
 }
 // static chunk content never moves: compute the matrices once instead of every frame
@@ -7648,7 +7652,7 @@ function tR(n, t) {
   let H = R.M,
     Z = (q, G, tt, K) => {
       if (!q.count) return null;
-      let Y = new THREE.Mesh(q.build(), G);
+      let Y = new THREE.Mesh(v6Slim(q.build(), G), G);
       return ((Y.castShadow = !!tt), (Y.receiveShadow = !!K), a.add(Y), Y);
     };
   if (
@@ -13443,7 +13447,8 @@ function aiUpdate(n, t) {
   let u = Math.atan2(Ve.dx, Ve.dz);
   (f > 1e-4 && n.v > 0.5 && (u += Math.atan2(-Math.sign(l) * n.dir * (f / t), n.v) * 0.9),
     (n.yaw = g_(n.yaw, u, t * 10)),
-    (n.y = n.e.elev ? edgeY(n.e, n.s) : 0.04));
+    (n.y = n.e.elev ? edgeY(n.e, n.s) : 0.04),
+    (n.slopeP = n.e.elev ? -Math.atan(((edgeY(n.e, Math.min(n.e.len, n.s + 2)) - edgeY(n.e, Math.max(0, n.s - 2))) / 4) * (n.dir || 1)) : 0));
 }
 function g_(n, t, e) {
   return n + ln(t - n) * Math.min(1, e);
@@ -13617,10 +13622,13 @@ function physCar(n, t) {
     (n.brake = o > 0 && c > 0.5 ? 1 : 0));
   let g = surfaceAt(n.x, n.z, n.y, n),
     M = 0.04;
+  // v6.12: the body follows the grade of the deck (a flat body on a ramp had its nose in the deck or in the air)
+  n.slopeP = g ? v6DeckPitch(n, g.r) : 0;
   if (g) {
     M = g.y;
     let y = g.r,
-      _ = y.e.hw - e.W / 2 - 0.15,
+      // v6.12: below the ground the wall is the tube / cut wall (at least 3.9 m out), not the carriageway edge
+      _ = (M < -0.3 ? Math.max(y.e.hw + 0.45, 3.9) - 0.25 : y.e.hw) - e.W / 2 - 0.15,
       // v5.0: the wall is open only inside the junction disc itself (it used to open 6 m past it, where cars slipped off)
       // v6.10: open only inside the disc of a real junction of decks at this height (a node with one deck going on is
       // no opening: cars left the deck sideways there and floated next to it)
@@ -13910,7 +13918,7 @@ function renderCars(n, t) {
           Math.min(1, n * 3.5),
         )));
     } else
-      ((s.pitch = Ee(s.pitch, It(r * 0.006, -0.05, 0.05) + (s.susp || 0) * 0.2, Math.min(1, n * 6))),
+      ((s.pitch = Ee(s.pitch, It(r * 0.006, -0.05, 0.05) + (s.susp || 0) * 0.2 + (s.slopeP || 0), Math.min(1, n * 6))),
         (s.roll = s.flip ? s.flip.r * s.flip.dir : Ee(s.roll, It((s.lat || 0) * 0.02, -0.07, 0.07), Math.min(1, n * 6))));
     if (
       (Ai.position.set(s.x, s.y + (s.sink ? -s.sink * 0.8 + terrW(s.x, s.z) - terrH(s.x, s.z) : 0) + (s.susp || 0) + (s.flip ? (1 - Math.cos(s.flip.r)) * s.td.H * 0.5 + Math.sin(s.flip.r) * s.td.W * 0.5 : 0), s.z),

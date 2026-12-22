@@ -504,3 +504,20 @@ pier beams at car height, water at a junction, similar faults where roads go und
   rest are single short links with no road within 40 m at their level).
 - deck re-solved (2898 edges); icaudit: junction steps 10, decks ending where the data stops 90.
 - Checks: 13 scenarios 0 errors / freezes, expwall 40 drives 0 failures.
+
+## v6.12 (2026-12-23) — memory, ramp grades in the physics, tunnel walls, ramps off ground roads
+iPhone report: session ended 118 s in on a train near 新宿 (low quality, 1.9 M triangles, ~100 chunks).
+- Memory: no texture / geometry leak found (test/play/trainmem.mjs: textures stable when riding out and back). Peaks
+  come from bursts of detailed-chunk builds: on low quality at most one detailed chunk is built per frame, and
+  detailed chunks are dropped at view + 0.6 chunk (was 1.3) while moving. Geometry of materials without textures
+  carries no uv (v6Slim, -17 MB GPU at boot on mid). Parking-lot wheel stops are flat strips.
+- Cars on sloped decks: the body takes the grade along its heading (n.slopeP from v6DeckPitch; AI cars from their
+  edge) instead of staying level (nose in the deck / in the air on ramps).
+- Tunnels: the physics wall is at the tube / cut wall (>= 3.9 m out), not at the carriageway edge (invisible walls on
+  narrow tunnel ramps).
+- Ramps off ground roads (v6RampOffRoads, at load before the road grid): the low part (< 3 m) of every ramp that runs
+  inside a nearly parallel ground road is densified (<= 8 m) and moved beside the road, easing in over 8-22 m from a
+  node shared with that road. icaudit "ramps lying on a ground road" 1168 -> 472 samples (most of the rest are ramps
+  crossing a road at grade without a junction).
+- deck re-solved (2821 edges).
+- Checks: 13 scenarios 0 errors / freezes; expwall 40 drives, all cars still on a carriageway (one went 3.2 m down a sloped deck); bootmem (mid) peak 772 MB, GPU buffers 215 MB (v6.11 232).

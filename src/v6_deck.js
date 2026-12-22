@@ -449,3 +449,90 @@ function v6GraphHeal() {
   }
   DECK.heal = healed;
 }
+// v6.12 ramps lying on ground roads anywhere (not only next to their own junction): the low part of a ramp (height
+// along its ends < 3 m) that runs inside a nearly parallel ground road's carriageway is moved beside that road, easing
+// in over 15-45 m from a node it shares with that road (a branch there, a separate lane next to the road elsewhere)
+function v6RampOffRoads() {
+  const G = new Map(), C = 32;
+  W.edges.forEach((e, ei) => {
+    if (!e || e.kind === 'X' || e.kind === 'R') return;
+    const P = e.pts;
+    for (let w = 0; w + 1 < P.length; w++) {
+      const cx = Math.floor((P[w][0] + P[w + 1][0]) / 2 / C), cz = Math.floor((P[w][1] + P[w + 1][1]) / 2 / C);
+      const k = cx * 65536 + cz;
+      (G.get(k) || G.set(k, []).get(k)).push(ei, w);
+    }
+  });
+  let moved = 0;
+  W.edges.forEach((e, ei) => {
+    if (!e || e.kind !== 'R' || e.len < 20) return;
+    const ya = W.nodes[e.a].y || 0, yb = W.nodes[e.b].y || 0;
+    if (Math.min(ya, yb) > 3) return;
+    // densify to <= 8 m between points so the low part can bend away (old grid entries stay harmless: every new
+    // segment is added again below)
+    {
+      const Q = [e.pts[0]];
+      for (let k = 1; k < e.pts.length; k++) {
+        const A = e.pts[k - 1], B = e.pts[k], L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.ceil(L / 8);
+        for (let j = 1; j < m; j++) Q.push([A[0] + ((B[0] - A[0]) * j) / m, A[1] + ((B[1] - A[1]) * j) / m]);
+        Q.push(B);
+      }
+      if (Q.length !== e.pts.length && Q.length < 4000) {
+        e.pts = Q;
+        e.cum = [0];
+        for (let k = 1; k < Q.length; k++) e.cum.push(e.cum[k - 1] + Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]));
+      }
+    }
+    const P = e.pts, n = P.length;
+    let ch = !1;
+    for (let k = 1; k < n - 1; k++) {
+      const yl = ya + (yb - ya) * (e.cum[k] / e.len);
+      if (yl > 3) continue;
+      const [x, z] = P[k];
+      let best = null;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const L = G.get((Math.floor(x / C) + dx) * 65536 + Math.floor(z / C) + dz);
+          if (!L) continue;
+          for (let q = 0; q < L.length; q += 2) {
+            const f = W.edges[L[q]], w = L[q + 1], A = f.pts[w], B = f.pts[w + 1], vx = B[0] - A[0], vz = B[1] - A[1], L2 = vx * vx + vz * vz || 1;
+            let t = ((x - A[0]) * vx + (z - A[1]) * vz) / L2;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const px = A[0] + vx * t, pz = A[1] + vz * t, d = Math.hypot(x - px, z - pz);
+            if (d >= f.hw + e.hw + 0.6 || (best && best.d <= d)) continue;
+            // nearly parallel to the ramp here
+            const r0 = P[k - 1], r1 = P[k + 1], rx = r1[0] - r0[0], rz = r1[1] - r0[1], c = Math.abs(rx * vx + rz * vz) / (Math.hypot(rx, rz) * Math.sqrt(L2) || 1);
+            if (c < 0.85) continue;
+            best = { d, px, pz, f, W0: f.hw + e.hw + 0.6, side: (x - A[0]) * vz - (z - A[1]) * vx };
+          }
+        }
+      if (!best) continue;
+      // distance to a node shared with that road
+      let dn = 1e9;
+      for (const nn of [e.a, e.b]) (nn === best.f.a || nn === best.f.b) && (dn = Math.min(dn, nn === e.a ? e.cum[k] : e.len - e.cum[k]));
+      const wgt = Math.min(1, Math.max(0, (dn - 8) / 14));
+      if (wgt <= 0) continue;
+      let ux = x - best.px, uz = z - best.pz, d = best.d;
+      if (d < 0.05) {
+        // on the centre line: go to the side the ramp leaves towards (its far end)
+        const o = P[n - 1], v = best.f.pts[1][0] - best.f.pts[0][0], w2 = best.f.pts[1][1] - best.f.pts[0][1], Lv = Math.hypot(v, w2) || 1;
+        ((ux = -w2 / Lv), (uz = v / Lv), (d = 1));
+        ((o[0] - x) * ux + (o[1] - z) * uz < 0) && ((ux = -ux), (uz = -uz));
+      } else ((ux /= d), (uz /= d), (d = 1));
+      const tgt = best.d + (best.W0 - best.d) * wgt;
+      P[k] = [best.px + ux * tgt, best.pz + uz * tgt];
+      ch = !0;
+      moved++;
+    }
+    if (ch || n > 2) {
+      for (let k = 1; k < n; k++) e.cum[k] = e.cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+      e.len = e.cum[n - 1];
+      for (let w = 0; w + 1 < n; w++) {
+        const [E, Cc] = P[w], [S, T] = P[w + 1], D = e.hw + 2;
+        for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
+          for (let U = Math.floor((Math.min(Cc, T) - D) / Nn); U <= Math.floor((Math.max(Cc, T) + D) / Nn); U++) rgAdd(Rs(O, U), ei * 4096 + w);
+      }
+    }
+  });
+  DECK.offroad = moved;
+}

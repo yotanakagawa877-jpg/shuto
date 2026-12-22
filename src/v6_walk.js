@@ -156,3 +156,17 @@ function v6TaxiWatch(c, dt) {
     taxiTo(c, R.dest.x, R.dest.z, c.goal ? c.goal.onArrive : on);
   }
 }
+// v6.12 memory: geometry for a material without textures (paint, metal, leaves, glow...) carries no uv attribute
+// (8 of ~29 bytes per vertex; these four materials were ~220 MB of GPU buffers in a dense area)
+function v6Slim(geo, m) {
+  if (m && !m.map && !m.normalMap && !m.emissiveMap && !m.roughnessMap && !m.alphaMap && !m.aoMap && geo.attributes.uv) geo.deleteAttribute('uv');
+  return geo;
+}
+// pitch of a car on deck edge hit h (from roadsNear): grade along the car's heading, nose up = negative pitch
+function v6DeckPitch(c, h) {
+  const e = h.e, P = e.pts, j = Math.min(h.j, P.length - 2), dx = P[j + 1][0] - P[j][0], dz = P[j + 1][1] - P[j][1], L = Math.hypot(dx, dz) || 1;
+  const along = (Math.sin(c.yaw) * dx + Math.cos(c.yaw) * dz) / L, s0 = Math.max(0, h.s - 2), s1 = Math.min(e.len, h.s + 2);
+  if (s1 - s0 < 0.5) return 0;
+  const gr = (edgeY(e, s1) - edgeY(e, s0)) / (s1 - s0);
+  return -Math.atan(gr * along);
+}
