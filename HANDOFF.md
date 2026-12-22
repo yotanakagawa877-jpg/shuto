@@ -474,3 +474,22 @@ pier beams at car height, water at a junction, similar faults where roads go und
 - Decks ending in the air (84, data stops): a barrier with a yellow board across the end, and the physics stops cars.
 - Checks: 14 scenarios 0 errors / freezes (memstream alone 182 s); boot heap 386 MB (+13 MB rail grid); bootmem peak
   827 MB, GPU buffers 232 MB. test/play/walk.mjs: deck, platform, onto the track, along the track.
+
+## v6.10 (2026-12-22) — taxis, expressway walls, network gaps
+- Taxi loops: two causes. (1) v6.7's tunnel node split ran before short "tunnels" were dropped and also split ground
+  roads' own tunnels: 玉川通り at 渋谷駅 became a 16-node island (taxis / AI could only circle it). Now only X / R
+  chains that stay tunnels are split. (2) i1 entered the goal's road at the end nearest the goal, leaving metres to
+  stop: overshoot, replan round the block, same approach, overshoot. Now it enters at the far end; up to 45 m past
+  the stop counts as the stop. Ride watchdog (v6TaxiWatch): no 80 m progress in 90 s -> plan again, twice -> let out
+  there; within 350 m for 40 s -> let out. test/play/taxiroute.mjs (渋谷→東京駅 6.3 km arrives in ~940 sim-s).
+- Network gaps (v6GraphHeal, at load before the road grid): nodes of small graph parts snap onto the nearest node of
+  the big part within 14 m at the same level (edges moved there, lengths / grid updated). Main-road edges outside the
+  big part 792 -> 245. test/play/graphaudit.mjs.
+- Deck walls: a junction opens the wall only inside the disc of a real deck junction (> 2 decks at that height) — cars
+  left the deck sideways at ordinary nodes and floated beside it; parapets are drawn wherever the physics has a wall
+  (from 1.3 m; the ground-road exception made invisible walls). test/play/expwall.mjs: 80 drives into the walls on 40
+  decks, 0 cars outside a carriageway.
+- test/play/roadtour.mjs: driver's-eye frames on random ground roads (third-person look).
+- deck re-solved (2833 edges).
+- Checks: 13 scenarios 0 errors / freezes; expwall 40 drives 0 failures; taxiroute 渋谷→東京駅 940 s, 池袋→銀座
+  927 s, 新宿→六本木 1184 s, all arrived (the ride watchdog is not active in that test).

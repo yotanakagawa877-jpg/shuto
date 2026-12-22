@@ -67,7 +67,13 @@ function v6TunInit(tun) {
   // tunnel also meet is a data link to the road above: the underground edges get their own node there
   {
     const byNode = new Map();
+    // v6.10: only chains that stay tunnels, and only expressway / ramp edges (splitting a ground road's own tunnel /
+    // underpass, or a short "tunnel" under a station deck that is dropped below, cut roads like 玉川通り at 渋谷 out of
+    // the network: taxis and AI cars could not leave them)
     for (const [e, r] of tE) {
+      const o = ch.get(find(e));
+      if (e.kind !== 'X' && e.kind !== 'R') continue;
+      if (!r.length || (o.up > 2 ? o.len < 300 : o.len < 90)) continue;
       r.some(([a]) => a <= 3) && (byNode.get(e.a) || byNode.set(e.a, []).get(e.a)).push(e);
       r.some(([, b]) => b >= e.len - 3) && (byNode.get(e.b) || byNode.set(e.b, []).get(e.b)).push(e);
     }

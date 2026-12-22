@@ -351,3 +351,60 @@ function v6RampSpread() {
   });
   DECK.spread = moved;
 }
+// ---------------------------------------------------------------------------------------------------------------
+// v6.10 network gaps: ~790 main-road edges sat in small parts of the road graph that never touch the rest (OSM ways
+// that end a few metres short of the road they meet). Taxis / AI could not route in or out. Every node of a small part
+// is snapped onto the nearest node of the big part within 14 m at about the same height (same level), its edges move
+// to that node (end point moved, length / grid updated). Runs at load before the road grid is finished.
+// ---------------------------------------------------------------------------------------------------------------
+function v6GraphHeal() {
+  const N = W.nodes.length, comp = new Int32Array(N).fill(-1), sizes = [];
+  for (let s = 0; s < N; s++) {
+    if (comp[s] >= 0 || !W.nodes[s].edges.length) continue;
+    const id = sizes.length, st = [s];
+    comp[s] = id;
+    let n = 0;
+    while (st.length) {
+      const v = st.pop();
+      n++;
+      for (const ei of W.nodes[v].edges) { const e = W.edges[ei], b = e.a === v ? e.b : e.a; comp[b] < 0 && ((comp[b] = id), st.push(b)); }
+    }
+    sizes.push(n);
+  }
+  const big = sizes.indexOf(Math.max(...sizes));
+  // grid of big-part nodes (16 m)
+  const gr = new Map();
+  for (let i = 0; i < N; i++) if (comp[i] === big) { const k = Math.floor(W.nodes[i].x / 16) * 65536 + Math.floor(W.nodes[i].z / 16); (gr.get(k) || gr.set(k, []).get(k)).push(i); }
+  let healed = 0;
+  const joined = new Set();
+  for (let i = 0; i < N; i++) {
+    if (comp[i] < 0 || comp[i] === big || joined.has(comp[i])) continue;
+    const A = W.nodes[i];
+    let best = -1, bd = 14;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++)
+        for (const j of gr.get((Math.floor(A.x / 16) + dx) * 65536 + Math.floor(A.z / 16) + dz) || []) {
+          const B = W.nodes[j], d = Math.hypot(B.x - A.x, B.z - A.z);
+          d < bd && Math.abs((B.y || 0) - (A.y || 0)) < 1 && ((bd = d), (best = j));
+        }
+    if (best < 0) continue;
+    const B = W.nodes[best];
+    for (const ei of A.edges) {
+      const e = W.edges[ei], P = e.pts;
+      e.a === i ? ((e.a = best), (P[0] = B.p || [B.x, B.z])) : ((e.b = best), (P[P.length - 1] = B.p || [B.x, B.z]));
+      for (let k = 1; k < P.length; k++) e.cum[k] = e.cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+      e.len = e.cum[P.length - 1];
+      e.a === best ? (e.ya = B.y) : (e.yb = B.y);
+      B.edges.push(ei);
+      for (let w = 0; w + 1 < P.length; w++) {
+        const [E, C] = P[w], [S, T] = P[w + 1], D = e.hw + 2;
+        for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
+          for (let U = Math.floor((Math.min(C, T) - D) / Nn); U <= Math.floor((Math.max(C, T) + D) / Nn); U++) rgAdd(Rs(O, U), ei * 4096 + w);
+      }
+    }
+    A.edges = [];
+    joined.add(comp[i]);
+    healed++;
+  }
+  DECK.heal = healed;
+}

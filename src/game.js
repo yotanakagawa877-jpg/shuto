@@ -3055,6 +3055,7 @@ function initWorld(n, t) {
       }
       return b;
     })));
+  v6GraphHeal();
   v6RampSpread();
   rgBuild();
   {
@@ -3259,6 +3260,7 @@ function initWorld(n, t) {
       };
     })),
     W.ext && W.ext.districts && W.districts.push(...W.ext.districts.map(([c, h, x, m, k]) => ({ n: c, e: h, x, z: m, ext: k }))),
+    (TUN.n0 = W.nodes.length),
     v6RampRepair(),
     v6TunInit(n.tun),
     v6DeckApply(n.dk),
@@ -7401,7 +7403,8 @@ function tR(n, t) {
           // v6.6: a ramp at ground level has no parapet (it ran across pavements, lanes and crossings of the road it
           // joins), nor where a low deck lies over another ground road
           const hm = st + (pt - st) * fm;
-          if (hm > -0.3 && (hm < 1.3 || (hm < 4.5 && v6OnGround(K, mx, mz)))) continue;
+          // (v6.10: parapets wherever the physics has a wall: from 1.3 m up)
+          if (hm > -0.3 && hm < 1.3) continue;
           // below the ground the tube / cut walls are the barrier (parapets stood as blocks between roads in a shared tube)
           if (hm < -0.3) continue;
           const j0 = L(j, bt, f0), j1 = L(j, bt, f1), o0 = L(ot, ut, f0), o1 = L(ot, ut, f1), k0 = L(kt, Pt, f0), k1 = L(kt, Pt, f1), y0 = L(ye, Ze, f0), y1 = L(ye, Ze, f1);
@@ -13619,7 +13622,9 @@ function physCar(n, t) {
     let y = g.r,
       _ = y.e.hw - e.W / 2 - 0.15,
       // v5.0: the wall is open only inside the junction disc itself (it used to open 6 m past it, where cars slipped off)
-      v = ((N0) => Math.hypot(n.x - N0.x, n.z - N0.z) < (N0.r || 8) + 1.5)(W.nodes[y.s < y.e.len / 2 ? y.e.a : y.e.b]),
+      // v6.10: open only inside the disc of a real junction of decks at this height (a node with one deck going on is
+      // no opening: cars left the deck sideways there and floated next to it)
+      v = ((N0) => Math.hypot(n.x - N0.x, n.z - N0.z) < (N0.r || 8) - 0.5 && N0.edges.filter((ei) => { const f = W.edges[ei]; return f && f.elev && !f.dead && Math.abs(edgeY(f, f.a === (y.s < y.e.len / 2 ? y.e.a : y.e.b) ? 0 : f.len) - M) < 1.2; }).length > 2)(W.nodes[y.s < y.e.len / 2 ? y.e.a : y.e.b]),
       b = !1;
     if (y.d > _) {
       for (let w of Qa)
@@ -16540,7 +16545,9 @@ function i1(n, t, e, i, s, o) {
     f;
   if (r && a - l > 15) f = [s, o];
   else {
-    let u = e < t.len / 2 ? t.a : t.b,
+    // v6.9: enter the goal's road at the end farther from the goal (the near end left a few metres to stop in: the
+    // taxi overshot, went round the block, came back the same way and overshot again, for ever)
+    let u = e < t.len / 2 ? t.b : t.a,
       c = u === t.a ? t.b : t.a,
       h = route(o, u, 8e4, null, s, c) || route(o, u) || [o];
     (h[h.length - 1] !== c && (h = [...h, c]), (f = [s, ...h]));
@@ -16560,6 +16567,8 @@ function rC(n, t, e) {
   if (!i) return null;
   if (n.e !== i.e) return ((n.kerb = !1), null);
   let s = (i.s - n.s) * n.dir;
+  // a little past the stop is still the stop: pull in where it is (no loop round the block)
+  if (s < -6 && s > -45) return n.v < 0.4 ? (n.arrived || ((n.arrived = !0), i.onArrive && i.onArrive()), (n.dwell = 1), 0) : 0;
   if (((n.kerb = s < 40), s < -6)) {
     n.goal = null;
     let o = n.dir > 0 ? n.e.a : n.e.b,
@@ -29719,6 +29728,11 @@ function Qz(n, t) {
     ((P.x = i.x),
     (P.z = i.z),
     (P.y = i.y),
+    // v6.10: close to the destination for 40 s (a block it cannot get into: one-way streets, a pedestrian zone) ->
+    // the driver lets the passenger out there
+    // no progress towards the destination for 90 s (a loop, a jam): plan again from here; a second time: let out there
+    Xt.kind === 'taxi' && Xt.dest && v6TaxiWatch(i, n),
+    Xt.kind === 'taxi' && Xt.dest && (Math.hypot(Xt.dest.x - i.x, Xt.dest.z - i.z) < 350 ? (Xt.nearT = (Xt.nearT || 0) + n) : (Xt.nearT = 0), Xt.nearT > 40 && ((Xt.nearT = 0), uw())),
     Xt.kind === 'taxi' &&
       Xt.dest &&
       ((Xt.meter = (Xt.meter || 0) + Math.abs(i.v) * n),

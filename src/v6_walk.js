@@ -143,3 +143,16 @@ function v6RoadThrough(k) {
   }
   return !1;
 }
+// v6.10 taxi watchdog (called every frame of a taxi ride)
+function v6TaxiWatch(c, dt) {
+  const R = RIDE, d = Math.hypot(R.dest.x - c.x, R.dest.z - c.z);
+  if (R.wBest === void 0 || R.wDest !== R.dest) ((R.wBest = d), (R.wT = 0), (R.wN = 0), (R.wDest = R.dest));
+  if (d < R.wBest - 80) ((R.wBest = d), (R.wT = 0));
+  else R.wT += dt;
+  if (R.wT > 90) {
+    R.wT = 0;
+    if (++R.wN >= 2) return uw();
+    const on = c.fare && c.fare.onArrive;
+    taxiTo(c, R.dest.x, R.dest.z, c.goal ? c.goal.onArrive : on);
+  }
+}
