@@ -546,3 +546,21 @@ Plan agreed with the user (stage 1-4). This release: stage 1 and most of stage 2
 - Tunnel portals: dark frame + side pillars + lamps under the lintel, the tunnel name on the head wall, and a gantry
   「この先 ○○トンネル」 where the road starts down into the cut. Covered tunnel parts are dashed on the minimap and map.
 - Street lamps and station pylons no longer stand in rail viaducts (props audit rail 4 -> 0, deck 0).
+
+## v6.14 (2026-12-24) — ramps off roads and other decks, tunnel ends, Rapier decision
+- v6RampOffRoads saw-tooth (高井戸入口 and ~460 others): the "parallel" test used the previous point after it had been
+  moved, so every other point stayed and the deck zig-zagged. The test uses the original points; one road and one side
+  per run; a move that makes a real zig-zag (two sharp opposite turns) is undone.
+- v6RampSpread densifies ramps to <= 8 m before moving them beside the main line (only the original points moved,
+  the long segments between them still lay across the main line's lanes); ramps already placed count as obstacles.
+- v6DeckApart (new, at load after v6RampOffRoads): a ramp / short expressway piece running along another deck,
+  overlapping its carriageway without a junction, is moved sideways until the two only touch (not stacked double
+  decks > 5.5 m apart).
+- Tunnel ends: a tunnel range that reaches a junction climbs back (9 %) to the junction's shared height, whatever it is
+  (it fell to -12 m and jumped to the junction height in the last metre: cliffs of 8-20 m).
+- deck re-solved. Scorecard v6.13 -> v6.14: step 4 -> 2, grade 947 -> 888, gapMax 1.07 -> 0.2 m, clash 7596 -> 7117,
+  onroad (now only -2.5..1.5 m) 810 -> 717, low 1360 -> 1394.
+- Stage 4 (physics engine) evaluated and not adopted: @dimforge/rapier3d-compat 0.21 is 4.3 MB (1.65 MB gzip; game.js is
+  0.78 MB gzip) and ~90 MB more memory for 48k deck triangles (Node bench: build 40 ms, ray 7 us, step 0.07 ms). The
+  float / sink / invisible-wall problems were the drawn decks not matching the physics heights (fixed in v6.13/14), which
+  a physics engine fed from the same data would not have changed; the memory is what ended the iPhone sessions.

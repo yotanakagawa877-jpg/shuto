@@ -358,14 +358,41 @@ function v6RampSpread() {
       if (e.kind !== 'R') continue;
       for (let hop = 0; hop < 4 && e && e.kind === 'R' && dist < 320 && !done.has(e); hop++) {
         done.add(e);
-        const fwd = e.a === from, P = e.pts, n = P.length, W0 = hwX + e.hw + 0.6;
+        // v6.14: densify to <= 8 m first (only the existing points moved: the long segments between them still lay
+        // across the main line's lanes)
+        {
+          const Q = [e.pts[0]];
+          for (let k = 1; k < e.pts.length; k++) {
+            const A = e.pts[k - 1], B = e.pts[k], L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.ceil(L / 8);
+            for (let j = 1; j < m; j++) Q.push([A[0] + ((B[0] - A[0]) * j) / m, A[1] + ((B[1] - A[1]) * j) / m]);
+            Q.push(B);
+          }
+          if (Q.length !== e.pts.length && Q.length < 4000) {
+            e.pts = Q;
+            e.cum = [0];
+            for (let k = 1; k < Q.length; k++) e.cum.push(e.cum[k - 1] + Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]));
+            const ix = e.i ?? W.edges.indexOf(e);
+            for (let w = 0; w + 1 < Q.length; w++) {
+              const [E, C] = Q[w], [S, T] = Q[w + 1], D = e.hw + 2;
+              for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
+                for (let U = Math.floor((Math.min(C, T) - D) / Nn); U <= Math.floor((Math.max(C, T) + D) / Nn); U++) rgAdd(Rs(O, U), ix * 4096 + w);
+            }
+          }
+        }
+        const fwd = e.a === from, P = e.pts, n = P.length;
         let ch = !1;
         for (let k = 1; k < n - 1; k++) {
           const idx = fwd ? k : n - 1 - k, sAlong = dist + (fwd ? e.cum[idx] : e.len - e.cum[idx]);
           if (sAlong > 320) break;
-          let best = [1e9, 0, 0];
-          for (const m of mains) { const r = segD(P[idx][0], P[idx][1], m.pts); r[0] < best[0] && (best = r); }
-          const [d, qx, qz] = best;
+          let best = [1e9, 0, 0], bm = null;
+          // v6.14: ramps already placed beside the main line count too (two ramps on one side were put on the same
+          // line, one slab over the other); not the ramp's own neighbours in its chain
+          for (const m of mains) {
+            if (m === e || (m.kind === 'R' && (m.a === e.a || m.a === e.b || m.b === e.a || m.b === e.b))) continue;
+            const r = segD(P[idx][0], P[idx][1], m.pts);
+            r[0] < best[0] && ((best = r), (bm = m));
+          }
+          const [d, qx, qz] = best, W0 = (bm && bm.kind === 'R' ? bm.hw : hwX) + e.hw + 0.6;
           if (d >= W0 || d < 0.05) continue;
           // ease in near the merge point
           const w = Math.min(1, Math.max(0, (sAlong - 15) / 30));
@@ -378,13 +405,14 @@ function v6RampSpread() {
         if (ch) {
           for (let k = 1; k < n; k++) e.cum[k] = e.cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
           e.len = e.cum[n - 1];
-          const ix = W.edges.indexOf(e);
+          const ix = e.i ?? W.edges.indexOf(e);
           for (let w = 0; w + 1 < n; w++) {
             const [E, C] = P[w], [S, T] = P[w + 1], D = e.hw + 2;
             for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
               for (let U = Math.floor((Math.min(C, T) - D) / Nn); U <= Math.floor((Math.max(C, T) + D) / Nn); U++) rgAdd(Rs(O, U), ix * 4096 + w);
           }
         }
+        mains.add(e);
         dist += e.len;
         from = fwd ? e.b : e.a;
         const next = W.nodes[from].edges.map((q) => W.edges[q]).filter((q) => q !== e && q.kind === 'R');
@@ -485,8 +513,8 @@ function v6RampOffRoads() {
         for (let k = 1; k < Q.length; k++) e.cum.push(e.cum[k - 1] + Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]));
       }
     }
-    const P = e.pts, n = P.length;
-    let ch = !1;
+    const P = e.pts, n = P.length, P0 = P.map((q) => q.slice());
+    let ch = !1, mv = 0, pF = null, pS = 0;
     for (let k = 1; k < n - 1; k++) {
       const yl = ya + (yb - ya) * (e.cum[k] / e.len);
       if (yl > 3) continue;
@@ -501,11 +529,13 @@ function v6RampOffRoads() {
             let t = ((x - A[0]) * vx + (z - A[1]) * vz) / L2;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             const px = A[0] + vx * t, pz = A[1] + vz * t, d = Math.hypot(x - px, z - pz);
-            if (d >= f.hw + e.hw + 0.6 || (best && best.d <= d)) continue;
+            // the road the previous point moved off is kept while it is in reach (no hopping between two roads)
+            const dd = f === pF ? d - 50 : d;
+            if (d >= f.hw + e.hw + 0.6 || (best && best.dd <= dd)) continue;
             // nearly parallel to the ramp here
-            const r0 = P[k - 1], r1 = P[k + 1], rx = r1[0] - r0[0], rz = r1[1] - r0[1], c = Math.abs(rx * vx + rz * vz) / (Math.hypot(rx, rz) * Math.sqrt(L2) || 1);
+            const r0 = P0[k - 1], r1 = P0[k + 1], rx = r1[0] - r0[0], rz = r1[1] - r0[1], c = Math.abs(rx * vx + rz * vz) / (Math.hypot(rx, rz) * Math.sqrt(L2) || 1);
             if (c < 0.85) continue;
-            best = { d, px, pz, f, W0: f.hw + e.hw + 0.6, side: (x - A[0]) * vz - (z - A[1]) * vx };
+            best = { d, dd, px, pz, f, W0: f.hw + e.hw + 0.6, side: (x - A[0]) * vz - (z - A[1]) * vx, vx, vz };
           }
         }
       if (!best) continue;
@@ -521,10 +551,31 @@ function v6RampOffRoads() {
         ((ux = -w2 / Lv), (uz = v / Lv), (d = 1));
         ((o[0] - x) * ux + (o[1] - z) * uz < 0) && ((ux = -ux), (uz = -uz));
       } else ((ux /= d), (uz /= d), (d = 1));
+      // ... and the same side of it
+      const sd = Math.sign(ux * best.vz - uz * best.vx) || 1;
+      const same = best.f === pF && pS;
+      same && sd !== pS && ((ux = -ux), (uz = -uz));
+      ((pS = same ? pS : sd), (pF = best.f));
       const tgt = best.d + (best.W0 - best.d) * wgt;
       P[k] = [best.px + ux * tgt, best.pz + uz * tgt];
       ch = !0;
-      moved++;
+      mv++;
+    }
+    // v6.13: a ramp between two parallel roads was pushed off one road at one point and off the other at the next
+    // (a saw-tooth deck, 高井戸入口): the move is kept only when the new line turns gently everywhere
+    if (ch) {
+      let bad = !1;
+      // turn at point k: [cos, sign]; a zig-zag = two sharp turns in a row the opposite way
+      const tn = (Q, k) => {
+        const ax = Q[k][0] - Q[k - 1][0], az = Q[k][1] - Q[k - 1][1], bx = Q[k + 1][0] - Q[k][0], bz = Q[k + 1][1] - Q[k][1];
+        return [(ax * bx + az * bz) / ((Math.hypot(ax, az) * Math.hypot(bx, bz)) || 1), Math.sign(ax * bz - az * bx)];
+      };
+      for (let k = 1; k < n - 2 && !bad; k++) {
+        const [c0, s0] = tn(P, k), [c1, s1] = tn(P, k + 1);
+        c0 < 0.77 && c1 < 0.77 && s0 !== s1 && !(tn(P0, k)[0] < 0.77 && tn(P0, k + 1)[0] < 0.77) && (bad = !0);
+        c0 < 0.2 && tn(P0, k)[0] > 0.5 && (bad = !0);
+      }
+      bad ? (P.forEach((q, k) => (P[k] = P0[k])), (DECK.offrev = (DECK.offrev || 0) + 1)) : (moved += mv);
     }
     if (ch || n > 2) {
       for (let k = 1; k < n; k++) e.cum[k] = e.cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
@@ -537,4 +588,100 @@ function v6RampOffRoads() {
     }
   });
   DECK.offroad = moved;
+}
+// ---------------------------------------------------------------------------------------------------------------
+// v6.14 parallel decks apart: a ramp (or a short expressway piece) that runs along another deck, overlapping its
+// carriageway at a different height without a junction between them, is moved sideways until the two only touch
+// (densified to <= 8 m, one road / one side per run, eased in near a node they share; saw-tooth guard as in
+// v6RampOffRoads). The overlapping slabs were the main source of "clash" (deck through deck) and of lane markings
+// cut away. Runs at load after v6RampOffRoads, before the road grid is finished.
+// ---------------------------------------------------------------------------------------------------------------
+function v6DeckApart() {
+  const G = new Map(), C = 32, rank = (e) => (e.kind === 'X' ? 2 : 1);
+  W.edges.forEach((e, ei) => {
+    if (!e || e.dead || (e.kind !== 'X' && e.kind !== 'R')) return;
+    const P = e.pts;
+    for (let w = 0; w + 1 < P.length; w++) {
+      const k = Math.floor((P[w][0] + P[w + 1][0]) / 2 / C) * 65536 + Math.floor((P[w][1] + P[w + 1][1]) / 2 / C);
+      (G.get(k) || G.set(k, []).get(k)).push(ei, w);
+    }
+  });
+  let moved = 0, rev = 0;
+  const share = (e, f) => e.a === f.a || e.a === f.b || e.b === f.a || e.b === f.b;
+  W.edges.forEach((e, ei) => {
+    if (!e || e.dead || (e.kind !== 'R' && !(e.kind === 'X' && e.len < 400)) || e.len < 20) return;
+    const Q = [e.pts[0]];
+    for (let k = 1; k < e.pts.length; k++) {
+      const A = e.pts[k - 1], B = e.pts[k], L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.ceil(L / 8);
+      for (let j = 1; j < m; j++) Q.push([A[0] + ((B[0] - A[0]) * j) / m, A[1] + ((B[1] - A[1]) * j) / m]);
+      Q.push(B);
+    }
+    const n = Q.length;
+    if (n > 4000) return;
+    const cum = [0];
+    for (let k = 1; k < n; k++) cum.push(cum[k - 1] + Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]));
+    const P0 = Q.map((q) => q.slice()), P = Q;
+    let mv = 0, pF = null, pS = 0;
+    for (let k = 1; k < n - 1; k++) {
+      const [x, z] = P0[k], y = edgeY0(e, Math.min(e.len, cum[k] * (e.len / (cum[n - 1] || 1))));
+      let best = null;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const L = G.get((Math.floor(x / C) + dx) * 65536 + Math.floor(z / C) + dz);
+          if (!L) continue;
+          for (let q = 0; q < L.length; q += 2) {
+            const f = W.edges[L[q]];
+            if (f === e || f.dead || rank(f) < rank(e) || (rank(f) === rank(e) && f.len < e.len)) continue;
+            const w = L[q + 1], A = f.pts[w], B = f.pts[w + 1], vx = B[0] - A[0], vz = B[1] - A[1], L2 = vx * vx + vz * vz || 1;
+            let t = ((x - A[0]) * vx + (z - A[1]) * vz) / L2;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const px = A[0] + vx * t, pz = A[1] + vz * t, d = Math.hypot(x - px, z - pz), W0 = f.hw + e.hw + 0.4;
+            if (d >= W0 - 0.3) continue;
+            const r0 = P0[k - 1], r1 = P0[k + 1], rx = r1[0] - r0[0], rz = r1[1] - r0[1], c = Math.abs(rx * vx + rz * vz) / (Math.hypot(rx, rz) * Math.sqrt(L2) || 1);
+            if (c < 0.9) continue;
+            const fy = edgeY0(f, Math.min(f.len, f.cum[w] + Math.sqrt(L2) * t));
+            if (Math.abs(fy - y) > 5.5) continue;
+            const dd = f === pF ? d - 50 : d;
+            if (best && best.dd <= dd) continue;
+            best = { d, dd, px, pz, f, W0, vx, vz };
+          }
+        }
+      if (!best) continue;
+      // near a node shared with that deck they meet: ease in from 15 m to 45 m
+      let dn = 1e9;
+      if (share(e, best.f)) for (const nn of [e.a, e.b]) (nn === best.f.a || nn === best.f.b) && (dn = Math.min(dn, nn === e.a ? cum[k] : cum[n - 1] - cum[k]));
+      const wgt = Math.min(1, Math.max(0, (dn - 15) / 30));
+      if (wgt <= 0) continue;
+      let ux = x - best.px, uz = z - best.pz, d = best.d;
+      if (d < 0.05) ((ux = -best.vz), (uz = best.vx), (d = Math.hypot(ux, uz) || 1));
+      ((ux /= d), (uz /= d));
+      const sd = Math.sign(ux * best.vz - uz * best.vx) || 1, same = best.f === pF && pS;
+      same && sd !== pS && ((ux = -ux), (uz = -uz));
+      ((pS = same ? pS : sd), (pF = best.f));
+      const tgt = best.d + (best.W0 - best.d) * wgt;
+      P[k] = [best.px + ux * tgt, best.pz + uz * tgt];
+      mv++;
+    }
+    if (!mv) return;
+    const tn = (R, k) => {
+      const ax = R[k][0] - R[k - 1][0], az = R[k][1] - R[k - 1][1], bx = R[k + 1][0] - R[k][0], bz = R[k + 1][1] - R[k][1];
+      return [(ax * bx + az * bz) / ((Math.hypot(ax, az) * Math.hypot(bx, bz)) || 1), Math.sign(ax * bz - az * bx)];
+    };
+    for (let k = 1; k < n - 2; k++) {
+      const [c0, s0] = tn(P, k), [c1, s1] = tn(P, k + 1);
+      if ((c0 < 0.77 && c1 < 0.77 && s0 !== s1 && !(tn(P0, k)[0] < 0.77 && tn(P0, k + 1)[0] < 0.77)) || (c0 < 0.2 && tn(P0, k)[0] > 0.5)) return void rev++;
+    }
+    e.pts = P;
+    e.cum = [0];
+    for (let k = 1; k < n; k++) e.cum.push(e.cum[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
+    e.len = e.cum[n - 1];
+    for (let w = 0; w + 1 < n; w++) {
+      const [E, Cc] = P[w], [S, T] = P[w + 1], D = e.hw + 2;
+      for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
+        for (let U = Math.floor((Math.min(Cc, T) - D) / Nn); U <= Math.floor((Math.max(Cc, T) + D) / Nn); U++) rgAdd(Rs(O, U), ei * 4096 + w);
+    }
+    moved += mv;
+  });
+  DECK.apart = moved;
+  DECK.apartRev = rev;
 }

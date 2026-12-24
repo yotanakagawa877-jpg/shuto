@@ -42,7 +42,7 @@ const m = await page.evaluate(() => {
       for (const h of X.roadsNear(p.x, p.z, 20, q)) {
         const f = h.e; if (f === e || f.dead || h.d > e.hw + f.hw - 0.6) continue;
         if (!f.elev) {
-          e.kind === 'R' && y < 1.5 && h.d < f.hw - 0.5 && !conn(e, f) && onroad++;
+          e.kind === 'R' && y < 1.5 && y > -2.5 && h.d < f.hw - 0.5 && !conn(e, f) && onroad++;
           y > 1.3 && y < 5.4 && !f.tile && !conn(e, f) && low++;
           continue;
         }

@@ -3059,6 +3059,7 @@ function initWorld(n, t) {
   v6GraphHeal();
   v6RampSpread();
   v6RampOffRoads();
+  v6DeckApart();
   rgBuild();
   {
     let c = (M) => M.kind === 'R',

@@ -32,8 +32,9 @@ function v6TunY(e, s) {
   // v6.13: a tunnel range that runs into a junction where the tube does not go on (no shared depth there) climbs back to
   // the junction's height (it jumped up to 20 m at the very end of the edge)
   if (e.tunR && TUN.ready) {
-    a === void 0 && !e.gA && e.tunR.some((r) => r[0] < 3) && (y = Math.max(y, edgeY0(e, 0) - 0.09 * s));
-    b === void 0 && !e.gB && e.tunR.some((r) => r[1] > e.len - 3) && (y = Math.max(y, edgeY0(e, e.len) - 0.09 * (e.len - s)));
+    // (also when the junction has a shared height that is not below the ground: 7.9 m at a deck)
+    e.tunR.some((r) => r[0] < 3) && (y = Math.max(y, (a === void 0 ? edgeY0(e, 0) : a) - 0.09 * s));
+    e.tunR.some((r) => r[1] > e.len - 3) && (y = Math.max(y, (b === void 0 ? edgeY0(e, e.len) : b) - 0.09 * (e.len - s)));
   }
   return y;
 }
