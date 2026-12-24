@@ -111,7 +111,7 @@ export const SCEN = {
     });
   },
   async train(ctx) {
-    const inside = await ctx.ev(async () => { const S = T.st('新宿'); const e = S.entrances[0]; await T.tp(e.x, e.z, false); __G.P.x = e.x; __G.P.z = e.z; __G.interact(); T.sim(0.5); const inn = !!__G.P.interior; inn && __G.doAction('trains'); return inn; });
+    const inside = await ctx.ev(async () => { const S = T.st('新宿'); const e = S.entrances[0]; await T.tp(e.x, e.z, false); __G.P.x = e.x; __G.P.z = e.z; __G.interact(); T.sim(0.5); const m = document.querySelectorAll('#stmenu .row'); !__G.P.interior && m.length > 1 && m[1].querySelector('button').click(); T.sim(0.5); const inn = !!__G.P.interior; inn && __G.doAction('trains'); return inn; });
     await W8(ctx, 1500);
     const lines = await ctx.page.$$eval('#stmenu .row', (rs) => rs.map((r) => r.textContent.trim().slice(0, 30)));
     // tap the first departure button of the first line

@@ -11,11 +11,13 @@
 // ---------------------------------------------------------------------------------------------------------------
 var DECK = { ST: 5, G: 0.06, n: 0 };
 function v6DeckCorr(e, s) {
-  const d = e.dk, f = s / DECK.ST, i = Math.floor(f);
+  const d = e.dk, f = s / DECK.ST, i = Math.floor(f), n = d.length - 1;
   if (i < 0) return d[0];
-  // past the last 5 m sample: back to 0 at the end of the edge (the junction keeps its height)
-  if (i >= d.length - 1) { const s0 = (d.length - 1) * DECK.ST, r = e.len - s0; return r > 0.01 ? d[d.length - 1] * Math.max(0, 1 - (s - s0) / r) : 0; }
-  return d[i] + (d[i + 1] - d[i]) * (f - i);
+  const v = i >= n ? d[n] : d[i] + (d[i + 1] - d[i]) * (f - i);
+  // back to 0 at the end of the edge (the junction keeps its height). v6.13: over at least the length a 7 % grade
+  // needs — it returned over the last 0-5 m only, a cliff of up to 20 m that cars and the drawn deck fell over
+  const r = e.len - n * DECK.ST, L = Math.min(e.len * 0.5, Math.max(r, Math.abs(d[n]) / 0.07));
+  return s > e.len - L ? (L > 0.01 ? v * Math.max(0, (e.len - s) / L) : 0) : v;
 }
 // ramps meeting a main line inside the raised bridge zone (W2: レインボーブリッジ) get the same lift at that end
 function v6RampW2(e, s) {

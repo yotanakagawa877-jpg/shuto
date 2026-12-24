@@ -521,3 +521,28 @@ iPhone report: session ended 118 s in on a train near 新宿 (low quality, 1.9 M
   crossing a road at grade without a junction).
 - deck re-solved (2821 edges).
 - Checks: 13 scenarios 0 errors / freezes; expwall 40 drives, all cars still on a carriageway (one went 3.2 m down a sloped deck); bootmem (mid) peak 772 MB, GPU buffers 215 MB (v6.11 232).
+
+## v6.13 (2026-12-24) — drawn decks = physics, taxi loops, platform access, memory meter, tunnel portals
+Plan agreed with the user (stage 1-4). This release: stage 1 and most of stage 2.
+- Check loop: `sh tools/v6/loop.sh [deck]` = build -> (deck re-solve) -> snapshot -> test/play/check.mjs (one boot,
+  map-wide scorecard: step / air / grade / gapMax / gapN / onroad / clash / low / isolated / deadEnds / heap / errors)
+  -> compared with /tmp/check.prev.json, exit 1 with the metrics that got worse.
+- Drawn deck vs physics: tR drew every elevated polyline segment as one straight quad between the two end heights, the
+  physics follows edgeY (deck correction, tunnel profile) -> cars floated / sank up to 20 m. Elevated segments are now
+  drawn in sub-pieces (v6DeckSub: as many as needed for < 4-6 cm chord error, cached per edge segment); surface,
+  underside, parapets, markings (dash phase kept), piers, tunnel walls all follow. gapN 2169 -> 3, gapMax 20.4 -> 1.1 m.
+  X.deckDrawY / X.v6DeckSub exposed for the checks.
+- edgeY cliffs: v6DeckCorr returned to 0 over the last 0-5 m of an edge (up to 20 m in 1 m); now over at least the
+  length of a 7 % grade. A tunnel range that runs into a junction with no shared tube depth climbs back to the
+  junction's height at 9 % (it jumped at the very end) — applied after v6TunInit only (TUN.ready), so the depth
+  relaxation is unchanged.
+- Taxi: route() skips removed edges and dead-end stubs (not the goal), taxis use ground-first weights (V6_TAXI_W),
+  an edge driven 3 times for one fare is penalised (x4 / x16) and the route re-planned (v6TaxiLoop, max 6 times).
+- Platform access: a station entrance opens a menu (駅構内へ / ホームへ：each line); on a platform the action button is
+  「改札を出る」 to the nearest entrance (v6StationMenu / v6OnPlatform / v6LeavePlatform). test/play/platflow.mjs.
+- Memory: v6GpuMeter counts WebGL buffer / texture bytes at the GL calls (iOS has no performance.memory); the
+  diagnostic report shows GPU MB per heartbeat and the session peak. v6MemGovern shortens the detailed view distance
+  (down to 60 %) while GPU bytes are over the quality budget (low 420 / mid 640 / high 900 MB), back up below 80 %.
+- Tunnel portals: dark frame + side pillars + lamps under the lintel, the tunnel name on the head wall, and a gantry
+  「この先 ○○トンネル」 where the road starts down into the cut. Covered tunnel parts are dashed on the minimap and map.
+- Street lamps and station pylons no longer stand in rail viaducts (props audit rail 4 -> 0, deck 0).

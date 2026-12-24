@@ -29,6 +29,12 @@ function v6TunY(e, s) {
   // v6.7: an end at a ground road is at the ground; a short ramp climbs steeper (up to 14 %) rather than leave a step
   e.gA && (y = Math.max(y, -0.14 * s));
   e.gB && (y = Math.max(y, -0.14 * (e.len - s)));
+  // v6.13: a tunnel range that runs into a junction where the tube does not go on (no shared depth there) climbs back to
+  // the junction's height (it jumped up to 20 m at the very end of the edge)
+  if (e.tunR && TUN.ready) {
+    a === void 0 && !e.gA && e.tunR.some((r) => r[0] < 3) && (y = Math.max(y, edgeY0(e, 0) - 0.09 * s));
+    b === void 0 && !e.gB && e.tunR.some((r) => r[1] > e.len - 3) && (y = Math.max(y, edgeY0(e, e.len) - 0.09 * (e.len - s)));
+  }
   return y;
 }
 function edgeY(e, s) {
@@ -144,6 +150,7 @@ function v6TunInit(tun) {
   }
   const gnd = (n) => W.nodes[n].edges.some((ei) => { const f = W.edges[ei]; return f && !f.dead && f.kind !== 'X' && f.kind !== 'R' && !f.tunR; });
   for (const e of cand) ((e.gA = gnd(e.a) && !e.tunR?.some(([a]) => a <= 3)), (e.gB = gnd(e.b) && !e.tunR?.some(([, b]) => b >= e.len - 3)));
+  TUN.ready = 1;
   // which junctions sit inside a tunnel (all their tunnel edges covered at that end)
   TUN.cov = new Map();
   for (const [nid, y] of TUN.nd) {
@@ -208,6 +215,22 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
     const x0 = Y + (J - Y) * f0, z0 = Q + (ft - Q) * f0, x1 = Y + (J - Y) * f1, z1 = Q + (ft - Q) * f1;
     const n0 = [yt[0] + (zt[0] - yt[0]) * f0, yt[1] + (zt[1] - yt[1]) * f0], n1 = [yt[0] + (zt[0] - yt[0]) * f1, yt[1] + (zt[1] - yt[1]) * f1];
     const cov = v6TunCovered(K, (s0 + s1) / 2);
+    // v6.13 advance sign: a gantry over the road where it starts down into a tunnel ("この先 ○○トンネル"), facing the
+    // traffic going in
+    if (!cov && K.tunR && (y0 > -0.3) !== (y1 > -0.3) && !(K.ow && y0 < y1)) {
+      const od = y0 > y1 ? -1 : 1, gx = y0 > y1 ? x0 : x1, gz = y0 > y1 ? z0 : z1, gn = y0 > y1 ? n0 : n1, dx = (J - Y) / (Ct || 1), dz = (ft - Q) / (Ct || 1);
+      const key = 'g' + Math.round(gx / 10) + ',' + Math.round(gz / 10);
+      T.pt || (T.pt = new Set());
+      if (!T.pt.has(key)) {
+        T.pt.add(key);
+        const rot = Math.atan2(dz, dx), span = W0 + 0.8;
+        w.setColor([0.55, 0.57, 0.6]);
+        for (const sd of [-1, 1]) w.box(gx + gn[0] * span * sd, 0, gz + gn[1] * span * sd, 0.35, 6.4, 0.35, rot, {});
+        w.box(gx, 5.9, gz, 0.3, 0.35, span * 2 + 0.4, rot, {});
+        const sw = Math.min(span * 2 - 1, 8);
+        (T.signs || (T.signs = [])).push({ x: gx + dx * od * 0.2, y: 4.3, z: gz + dz * od * 0.2, w: sw, h: 1.6, nx: dx * od, nz: dz * od, lines: ['\u3053\u306E\u5148', v6TunName(K)], bg: K.kind === 'X' || K.kind === 'R' ? '#1d6b3c' : '#1d4fa6', fg: '#fff' });
+      }
+    }
     // v6.7: another sunken road beside this one (the other carriageway, a ramp splitting off): the tube / cut is
     // widened on that side to the far side of the other road, so both run in one closed space (no wall through the
     // lanes, no slit to the city above)
@@ -283,6 +306,23 @@ function v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, T) {
         // faces the open cut (along +d when the cover starts at the far end of this piece)
         out > 0 ? w.quad(b, a, d, c, [-dx, 0, -dz]) : w.quad(a, b, c, d, [dx, 0, dz]);
       }
+      // v6.13 the portal reads as an entrance: a dark frame round the opening, lamps under the lintel and the tunnel's
+      // name on the head wall (it was a plain hole in the cut wall, hard to see coming)
+      const roof = py + hf(py), rot = Math.atan2(dz, dx), od = cA ? 1 : -1, fx = px + dx * od * 0.35, fz = pz + dz * od * 0.35;
+      if (roof < 0.6 && !T.pt) T.pt = new Set();
+      const key = Math.round(px / 6) + ',' + Math.round(pz / 6);
+      if (roof < 0.6 && !T.pt.has(key)) {
+        T.pt.add(key);
+        w.setColor([0.3, 0.31, 0.33]);
+        w.box(fx, roof - 0.7, fz, 0.7, 0.75, W0 * 2 + 1.4, rot, {});
+        for (const sd of [-1, 1]) WS[sd] > W0 + 0.01 || w.box(fx + pn[0] * (W0 + 0.35) * sd, py, fz + pn[1] * (W0 + 0.35) * sd, 0.7, roof - py, 0.7, rot, {});
+        for (const sd of [-1, 0.33, 1]) {
+          const lx = fx + pn[0] * (W0 - 1.2) * sd, lz = fz + pn[1] * (W0 - 1.2) * sd;
+          T.l.box(lx - dx * od * 0.3, roof - 0.86, lz - dz * od * 0.3, 0.5, 0.14, 1.1, rot, {});
+        }
+        const nm = v6TunName(K), sw = Math.min(W0 * 2 - 1, 7.5), room = 0.9 - roof, sh = Math.min(1.1, room - 0.25), sy = sh >= 0.6 ? roof + (room - sh) / 2 : 0.95;
+        (T.signs || (T.signs = [])).push({ x: fx + dx * od * 0.06, y: sy, z: fz + dz * od * 0.06, w: sw, h: Math.max(0.6, sh), nx: dx * od, nz: dz * od, lines: [nm], bg: K.kind === 'X' || K.kind === 'R' ? '#1d6b3c' : '#1d4fa6', fg: '#fff' });
+      }
     }
   }
 }
@@ -318,9 +358,43 @@ const _v6gq = [];
 function v6OnGround(K, x, z) {
   return roadsNear(x, z, 14, _v6gq).some((h) => h.e !== K && !h.e.dead && h.d < h.e.hw + 1.5 && !(h.e.elev && Math.abs(edgeY(h.e, h.s)) > 0.6));
 }
+function v6TunName(K) {
+  let n = (W.roadNames && W.roadNames[K.road]) || '';
+  if (/\u30C8\u30F3\u30CD\u30EB$/.test(n) && n.length < 12) return n;
+  if (/\u5165\u53E3|\u51FA\u53E3/.test(n)) n = '';
+  n = n.replace(/^(\u9996\u90FD\u9AD8\u901F|\u9996\u90FD\u9AD8)/, '').replace(/(\u9053\u8DEF|\u901A\u308A|\u7DDA)$/, '').replace(/[0-9\uFF10-\uFF19]+\u53F7/, '');
+  return (n.length > 1 && n.length < 9 ? n : '') + '\u30C8\u30F3\u30CD\u30EB';
+}
 function v6TunFinish(T, grp) {
+  T.signs && T.signs.length && grp.add(MR(T.signs));
   if (!T.w) return;
   v6TunMats();
   T.w.nv && grp.add(new THREE.Mesh(T.w.build(), _v6TunMat));
   T.l && T.l.nv && grp.add(new THREE.Mesh(T.l.build(), _v6TunLit));
+}
+// v6.13 map: covered tunnel parts drawn dashed over a dark band (road colour col(kind), width lw(kind))
+function v6TunMap(s, f, u, lw, col, dash) {
+  if (!TUN.n) return;
+  const p = {};
+  TUN.mapL || (TUN.mapL = W.edges.filter((e) => e && !e.dead && e.tunP && e.tunR && e.tunR.some(([a, b]) => b - a >= 30)));
+  s.lineCap = 'butt';
+  for (const pass of [0, 1]) {
+    s.setLineDash(pass ? dash : []);
+    for (const e of TUN.mapL) {
+      for (const [a, b] of e.tunR) {
+        if (b - a < 30) continue;
+        s.strokeStyle = pass ? col(e.kind) : 'rgba(20,24,30,0.9)';
+        s.lineWidth = lw(e.kind) * (pass ? 0.7 : 1.15);
+        s.beginPath();
+        for (let t = a, k = 0; ; t = Math.min(b, t + 12), k++) {
+          edgePos(e, t, p);
+          k ? s.lineTo(f(p.x), u(p.z)) : s.moveTo(f(p.x), u(p.z));
+          if (t >= b) break;
+        }
+        s.stroke();
+      }
+    }
+  }
+  s.setLineDash([]);
+  s.lineCap = 'round';
 }

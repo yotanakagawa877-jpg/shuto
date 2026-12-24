@@ -1354,6 +1354,7 @@ function Av(n, t) {
     (e.outputColorSpace = THREE.SRGBColorSpace),
     R.Q.shadow && ((e.shadowMap.enabled = !0), (e.shadowMap.type = THREE.PCFSoftShadowMap)),
     (R.renderer = e));
+  v6GpuMeter(e.getContext());
   let i = new THREE.Scene();
   if (
     ((R.scene = i),
@@ -4446,10 +4447,14 @@ function route(n, t, e = 8e4, i = null, s = -1, o = -1) {
       const ay = a[y];
       for (let _ of W.nodes[y].edges) {
         let v = W.edges[_];
-        if (v.ow && v.a !== y) continue;
+        // v6.13: removed edges and dead-end stubs (not the goal) are no way through: a taxi sent there could not follow
+        // the plan, took a random turn and re-planned round the block, again and again
+        if (!v || v.dead || (v.ow && v.a !== y)) continue;
         let b = v.a === y ? v.b : v.a;
         if ((y === n && b === s) || (b === t && y === o)) continue;
-        let w = v.len * (i ? i[v.kind] : v.kind === 'X' ? 0.55 : v.kind === 'L' ? 1.35 : v.kind === 'A' ? 0.9 : 1);
+        if (b !== t && W.nodes[b].edges.length < 2) continue;
+        let w = v.len * (i ? i[v.kind] ?? 1 : v.kind === 'X' ? 0.55 : v.kind === 'L' ? 1.35 : v.kind === 'A' ? 0.9 : 1);
+        RT.pen && RT.pen.size && (w *= RT.pen.get(_) || 1);
         if (ay + w < G0(b)) {
           ((ep[b] = E0), (a[b] = ay + w), (l[b] = y));
           let E = W.nodes[b];
@@ -5709,7 +5714,8 @@ function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
         // tall pylon with the station mark, visible over the street
         const px = h.x + Math.cos(d) * 6 + fx * 1.5,
           pz = h.z + Math.sin(d) * 6 + fz * 1.5;
-        (o.setColor(8225416).box(px, 0, pz, 0.32, 8, 0.32, d, {}),
+        v6Blocked(px, pz, 9.5, 1.1) ||
+          (o.setColor(8225416).box(px, 0, pz, 0.32, 8, 0.32, d, {}),
           addProp(px, pz, 0.3, 8),
           r.setColor(h.color).box(px, 8.3, pz, 2.1, 1.3, 0.5, d, {}),
           f.unshift({ x: px + fx * 0.27, y: 8.95, z: pz + fz * 0.27, w: 1.8, h: 0.9, nx: fx, nz: fz, lines: ['\u99C5 ' + c.ja], bg: hex, fg: '#ffffff' }),
@@ -7363,8 +7369,16 @@ function tR(n, t) {
       st = I ? edgeY(K, ct) : 0.04,
       pt = I ? edgeY(K, _W) : 0.04,
       ht = (St, Ut, qt, re, j) => [St + qt[0] * re, j, Ut + qt[1] * re];
-    if (
-      ((I ? c : u).quad(
+    if (I) {
+      // v6.13: an elevated segment is drawn in sub-pieces that follow edgeY (the physics profile) — the straight quad
+      // between the polyline points left the deck up to 20 m off the height cars drive at
+      const Y0 = Y, Q0 = Q, J0 = J, F0 = ft, yt0 = yt, zt0 = zt, c0 = ct, C0 = Ct, nS = [-wt, Rt], ns = v6DeckSub(K, tt), lp = (a, b, f) => a + (b - a) * f;
+      for (let sk = 0; sk < ns; sk++) {
+      const f0 = sk / ns, f1 = (sk + 1) / ns, fA = tt === 0 && sk === 0, fB = tt === K.pts.length - 2 && sk === ns - 1;
+      (Y = lp(Y0, J0, f0)), (Q = lp(Q0, F0, f0)), (J = lp(Y0, J0, f1)), (ft = lp(Q0, F0, f1));
+      (yt = sk === 0 ? yt0 : nS), (zt = sk === ns - 1 ? zt0 : nS);
+      (ct = c0 + C0 * f0), (_W = c0 + C0 * f1), (Ct = _W - ct), (st = edgeY(K, ct)), (pt = edgeY(K, _W));
+      c.quad(
         ht(Y, Q, yt, -At, st),
         ht(Y, Q, yt, At, st),
         ht(J, ft, zt, At, pt),
@@ -7376,14 +7390,12 @@ function tR(n, t) {
           [At / 8, _W / 8],
           [-At / 8, _W / 8],
         ],
-      ),
-      I)
-    ) {
+      );
       // v6.6: no slab under a deck that lies on the ground (it showed as grey slabs over rivers / cuts)
       Math.max(st, pt) > 1.7 && v.quad(ht(Y, Q, yt, At, st - 1.6), ht(Y, Q, yt, -At, st - 1.6), ht(J, ft, zt, -At, pt - 1.6), ht(J, ft, zt, At, pt - 1.6), [0, -1, 0]);
       K.tunP && v6TunSeg(K, Y, Q, J, ft, yt, zt, At, ct, _W, st, pt, v6T);
       // v6.9: a barrier with chevron boards where a deck ends in the air
-      for (const [nd, at0, px, pz, py] of [[K.a, tt === 0, Y, Q, st], [K.b, tt === K.pts.length - 2, J, ft, pt]])
+      for (const [nd, at0, px, pz, py] of [[K.a, fA, Y, Q, st], [K.b, fB, J, ft, pt]])
         at0 && py > 1.5 && W.nodes[nd].edges.length === 1 &&
           (v.box(px, py, pz, 0.5, 1.2, At * 2 + 0.7, Math.atan2(wt, Rt), {}), M.setColor([0.95, 0.75, 0.1]).box(px, py + 1.2, pz, 0.12, 0.5, At * 2 - 0.5, Math.atan2(wt, Rt), {}));
       for (let Ut of [-1, 1]) {
@@ -7448,21 +7460,35 @@ function tR(n, t) {
       if (K.ow) {
         // one-way deck: dashed lines between its lanes
         const lw = (At * 2) / K.lanes;
-        for (let k = 1; k < K.lanes; k++) zp(p, K, tt, Y, Q, J, ft, yt, zt, -At + k * lw, st + 0.03, pt + 0.03, 15790312, 0.13, 'dash');
+        for (let k = 1; k < K.lanes; k++) zp(p, K, tt, Y, Q, J, ft, yt, zt, -At + k * lw, st + 0.03, pt + 0.03, 15790312, 0.13, 'dash', ct);
       } else {
-        zp(p, K, tt, Y, Q, J, ft, yt, zt, 0, st + 0.03, pt + 0.03, 15790312, 0.15, 'dash');
-        for (let Ut of [-1, 1]) zp(p, K, tt, Y, Q, J, ft, yt, zt, (Ut * At) / 2, st + 0.03, pt + 0.03, 15790312, 0.12, 'dash');
+        zp(p, K, tt, Y, Q, J, ft, yt, zt, 0, st + 0.03, pt + 0.03, 15790312, 0.15, 'dash', ct);
+        for (let Ut of [-1, 1]) zp(p, K, tt, Y, Q, J, ft, yt, zt, (Ut * At) / 2, st + 0.03, pt + 0.03, 15790312, 0.12, 'dash', ct);
       }
-      for (let Ut of [-1, 1]) zp(p, K, tt, Y, Q, J, ft, yt, zt, Ut * (At - 0.6), st + 0.03, pt + 0.03, 15790312, 0.15, 'solid');
-      if (tt % 2 === 0 && Math.min(st, pt) > -0.3)
+      for (let Ut of [-1, 1]) zp(p, K, tt, Y, Q, J, ft, yt, zt, Ut * (At - 0.6), st + 0.03, pt + 0.03, 15790312, 0.15, 'solid', ct);
+      if (tt % 2 === 0 && sk === 0 && Math.min(st, pt) > -0.3)
         for (let Ut of [-1, 1]) {
           let re = Y + (J - Y) * 0.5 + yt[0] * Ut * (At + 0.2),
             j = Q + (ft - Q) * 0.5 + yt[1] * Ut * (At + 0.2);
           if (deckUnder(K, re, j, (st + pt) / 2) || deckUnder(K, Y + (J - Y) * 0.5 + yt[0] * Ut * (At - 0.6), Q + (ft - Q) * 0.5 + yt[1] * Ut * (At - 0.6), (st + pt) / 2)) continue;
           v6DeckBetween(re, j, (st + pt) / 2 + 0.5, (st + pt) / 2 + 10.5, 0.6) || (S.push([re, (st + pt) / 2 + 9, j, 1, 0.82, 0.55]), M.setColor(8159365).box(re, (st + pt) / 2, j, 0.25, 9.3, 0.25, 0, {}));
         }
+      }
       continue;
     }
+    u.quad(
+        ht(Y, Q, yt, -At, st),
+        ht(Y, Q, yt, At, st),
+        ht(J, ft, zt, At, pt),
+        ht(J, ft, zt, -At, pt),
+        [0, 1, 0],
+        [
+          [-At / 8, ct / 8],
+          [At / 8, ct / 8],
+          [At / 8, _W / 8],
+          [-At / 8, _W / 8],
+        ],
+      );
     let ne = K.side ?? Z9[K.kind],
       Bt = iR(Y, Q, J, ft, yt, zt, At + 2),
       Yt = Math.min(Ct, Jt),
@@ -7536,6 +7562,9 @@ function tR(n, t) {
         !S0(bt, ot) ||
           Lp(bt, ot) ||
           onRoadP(bt, ot, 0.3) ||
+          // v6.13: not into a rail viaduct (lamps stood through the JR decks at 東京 / 上野)
+          v6Blocked(bt, ot, 8.6, 0.3) ||
+          v6Blocked(bt + wt * Ut * 1.9, ot - Rt * Ut * 1.9, 8.6, 0.5) ||
           (M.setColor(8159365).box(bt, 0.18, ot, 0.22, 8.6, 0.22, 0, {
             noTop: !1,
           }),
@@ -16557,7 +16586,7 @@ function i1(n, t, e, i, s, o) {
     // taxi overshot, went round the block, came back the same way and overshot again, for ever)
     let u = e < t.len / 2 ? t.b : t.a,
       c = u === t.a ? t.b : t.a,
-      h = route(o, u, 8e4, null, s, c) || route(o, u) || [o];
+      h = v6TaxiRoute(n, o, u, s, c) || [o];
     (h[h.length - 1] !== c && (h = [...h, c]), (f = [s, ...h]));
   }
   (U_(n, f, !1, 0),
@@ -16569,6 +16598,7 @@ function i1(n, t, e, i, s, o) {
     }),
     (n.hook = rC),
     (n.replan = (u, c, h) => i1(u, t, e, i, h, c)));
+  v6TaxiLoop(n);
 }
 function rC(n, t, e) {
   let i = n.goal;
@@ -23796,6 +23826,7 @@ function fz() {
     s.stroke();
   }
   s.globalAlpha = 1;
+  v6TunMap(s, f, u, (c) => Math.max(0.6, (v6[c] / l) * (c === 'X' ? 0.8 : 1)), (c) => b6[c], [2, 1.6]);
   for (let c of W.rails)
     ((s.strokeStyle = J0(c.color)),
       (s.globalAlpha = c.kind === 'sub' ? 0.45 : 0.9),
@@ -24200,7 +24231,7 @@ function drawBig() {
     l = Ae.cx + s / 2 / r,
     f = Ae.cz - o / 2 / r,
     u = Ae.cz + o / 2 / r;
-  if ((r > 0.18 && w6(i, a, f, l, u, 1.2 / r), r > 0.18))
+  if ((r > 0.18 && (w6(i, a, f, l, u, 1.2 / r), v6TunMap(i, (q) => q, (q) => q, (k) => Math.max(v6[k] * (k === 'X' ? 0.75 : 1), 1.2 / r), (k) => b6[k], [9 / r, 7 / r])), r > 0.18))
     for (let v of W.rails)
       ((i.strokeStyle = J0(v.color)),
         (i.globalAlpha = v.kind === 'sub' ? 0.5 : 1),
@@ -27627,6 +27658,7 @@ function q6(n) {
   if ((lM++, (O1 += n), performance.now() - H6 < 2e3)) return;
   let t = hM ? hM() : {};
   ((t.t = uM()),
+    t.gpu > (zn.gpuPeak || 0) && (zn.gpuPeak = t.gpu),
     (t.fps = O1 > 0 ? Math.round(lM / O1) : 0),
     (t.heap = dM()),
     (lM = 0),
@@ -27649,6 +27681,7 @@ function pM(n) {
       `\u6700\u5F8C\u306E\u6BB5\u968E: ${n.stage}  \uFF08\u8D77\u52D5\u304B\u3089 ${e} \u79D2\u3067\u8A18\u9332\u304C\u9014\u5207\u308C\u305F\uFF09`,
     ),
     t.push('\u2014 \u8AAD\u307F\u8FBC\u307F\u6BB5\u968E \u2014'));
+  n.gpuPeak && t.push(`GPU\u30E1\u30E2\u30EA\u6700\u5927 ${n.gpuPeak}MB  JS\u6700\u5927 ${n.peak || '\u4E0D\u660E'}MB`);
   for (let [i, s, o] of n.stages) t.push(`${i}s ${s}${o ? `  heap ${o}MB` : ''}`);
   if (n.ev.length) {
     t.push('\u2014 \u30A4\u30D9\u30F3\u30C8 \u2014');
@@ -27658,7 +27691,7 @@ function pM(n) {
     t.push('\u2014 \u76F4\u524D\u306E\u72B6\u614B\uFF082\u79D2\u3054\u3068\uFF09\u2014');
     for (let i of n.hb.slice(-8))
       t.push(
-        `${i.t}s fps${i.fps} \u5F62\u72B6${i.geo} \u30C6\u30AF\u30B9\u30C1\u30E3${i.tex} \u63CF\u753B${i.calls}\u56DE ${i.tris}k\u4E09\u89D2 \u30C1\u30E3\u30F3\u30AF${i.chunks} \u8ECA${i.cars} \u4EBA${i.peds} ${i.mode} @${i.x},${i.z}${i.heap ? ` heap${i.heap}MB` : ''}`,
+        `${i.t}s fps${i.fps} \u5F62\u72B6${i.geo} \u30C6\u30AF\u30B9\u30C1\u30E3${i.tex} \u63CF\u753B${i.calls}\u56DE ${i.tris}k\u4E09\u89D2 \u30C1\u30E3\u30F3\u30AF${i.chunks} \u8ECA${i.cars} \u4EBA${i.peds} ${i.mode} @${i.x},${i.z}${i.heap ? ` heap${i.heap}MB` : ''}${i.gpu ? ` GPU${i.gpu}MB` : ''}${i.vk && i.vk < 1 ? ` \u8996\u754C${Math.round(i.vk * 100)}%` : ''}`,
       );
   }
   return t.join(`
@@ -28140,6 +28173,8 @@ async function aw(n) {
           cars: (G.cars || []).length,
           peds: (G.peds || []).length,
           mode: P.interior ? 'in' : P.mode,
+          gpu: Math.round(v6MemGovern()),
+          vk: V6MEM.k,
           x: Math.round(P.x),
           z: Math.round(P.z),
         };
@@ -28151,7 +28186,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6OnPlatform, deckDrawY: v6DeckDrawY, v6DeckSub, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,
@@ -28712,8 +28747,12 @@ function interact() {
     // v5.0: public facilities (when no door of a building is closer)
     if (!e && v5FacInteract()) return;
     if (e) {
-      e.act ? Jz(e) : e.type === 'deck' ? enterDeck(e) : e.type === 'property' ? offerProperty(e.prop) : enter(e);
+      e.act ? Jz(e) : e.type === 'deck' ? enterDeck(e) : e.type === 'property' ? offerProperty(e.prop) : e.type === 'station' && e.S ? v6StationMenu(e) : enter(e);
       return;
+    }
+    {
+      const pS = v6OnPlatform();
+      if (pS) return void v6LeavePlatform(pS);
     }
     let i = nearStop(P.x, P.z);
     if (i) {
@@ -29841,6 +29880,10 @@ function t7() {
             ? `${s.label}\u306B\u5165\u308B`
             : `${s.label}\u306B\u5165\u308B`,
     );
+  {
+    const pS = v6OnPlatform();
+    if (pS) return t(`\u6539\u672D\u3092\u51FA\u308B\uFF08${pS.ja}\u99C5\uFF09`);
+  }
   for (let l of G.aircraft) {
     if (l.kind === 'parked' && Math.hypot(l.x - P.x, l.z - P.z) < (l.small ? 12 : 30)) return t(l.small ? '小型機に乗る' : '飛行機に搭乗する');
     if (l.kind === 'heli' && Math.hypot(l.x - P.x, l.z - P.z) < 6 && Math.abs(l.y - P.y) < 3)
