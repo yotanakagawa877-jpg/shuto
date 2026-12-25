@@ -143,6 +143,51 @@ function v6RoadThrough(k) {
   }
   return !1;
 }
+// v6.16: building k is in the way of a ground road, an elevated deck below its roof, or a surface / elevated track
+// (checked where chunks are built near and far: from a distance the far level still showed such buildings)
+function v6StructThrough(k) {
+  const B = W.bld, x = B[k], z = B[k + 1], c = Math.cos(B[k + 2]), sn = Math.sin(B[k + 2]), hw = B[k + 3] / 2 - 0.5, hd = B[k + 4] / 2 - 0.5, top = B[k + 6];
+  if (hw < 1 || hd < 1) return !1;
+  const PP = PB.pp && PB.pp[k / 9];
+  const inside = (px, pz) => { const dx = px - x, dz = pz - z; return Math.abs(dx * c + dz * sn) < hw && Math.abs(-dx * sn + dz * c) < hd && (!PP || (polyHas(PP, px, pz) && polyNear(PP, px, pz)[0] > 0.5)); };
+  // the part of each nearby road segment inside the footprint (clipped in the building's frame), height at its middle
+  const loc = (px, pz) => { const dx = px - x, dz = pz - z; return [dx * c + dz * sn, -dx * sn + dz * c]; };
+  for (const h of roadsNear(x, z, Math.hypot(hw, hd) + 1, _wq)) {
+    if (h.e.dead) continue;
+    const P = h.e.pts, A = loc(P[h.j][0], P[h.j][1]), Bq = loc(P[h.j + 1][0], P[h.j + 1][1]), du = Bq[0] - A[0], dv = Bq[1] - A[1];
+    let t0 = 0, t1 = 1;
+    for (const [p0, d, lim] of [[A[0], du, hw], [A[1], dv, hd]]) {
+      if (Math.abs(d) < 1e-9) { if (Math.abs(p0) >= lim) t0 = 2; continue; }
+      let a = (-lim - p0) / d, b = (lim - p0) / d;
+      a > b && ([a, b] = [b, a]);
+      ((t0 = Math.max(t0, a)), (t1 = Math.min(t1, b)));
+    }
+    if (t1 - t0 <= 1e-6) continue;
+    const L = Math.hypot(P[h.j + 1][0] - P[h.j][0], P[h.j + 1][1] - P[h.j][1]);
+    let sm = h.e.cum[h.j] + L * (t0 + t1) / 2;
+    // an outlined building: the road must be inside the outline itself (its box can cover a road beside it)
+    if (PP) {
+      let hit = -1;
+      for (let t = t0, st = Math.max(0.01, 1.5 / (L || 1)); t <= t1 && hit < 0; t += st) {
+        const px = P[h.j][0] + (P[h.j + 1][0] - P[h.j][0]) * t, pz = P[h.j][1] + (P[h.j + 1][1] - P[h.j][1]) * t;
+        polyHas(PP, px, pz) && polyNear(PP, px, pz)[0] > 0.5 && (hit = t);
+      }
+      if (hit < 0) continue;
+      sm = h.e.cum[h.j] + L * hit;
+    }
+    const y = h.e.elev ? edgeY(h.e, sm) : 0;
+    if (Math.abs(y) <= 0.6 || (y > 0.6 && y < top + 0.5)) return !0;
+  }
+  // (station buildings stand over their tracks)
+  if (W.stations.some((S) => Math.abs(S.x - x) < 300 && Math.abs(S.z - z) < 300)) return !1;
+  for (const [r, s, side, y] of v6RailsAt(x, z, _wr)) {
+    if (r.kind === 'sub' || y < -1 || y > top + 0.5) continue;
+    const o = {};
+    railPos(r, s, o);
+    if (inside(o.x, o.z)) return !0;
+  }
+  return !1;
+}
 // v6.10 taxi watchdog (called every frame of a taxi ride)
 function v6TaxiWatch(c, dt) {
   const R = RIDE, d = Math.hypot(R.dest.x - c.x, R.dest.z - c.z);

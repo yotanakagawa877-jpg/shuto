@@ -13,5 +13,5 @@ node test/play/check.mjs || exit 2
 node -e '
 const a = require("/tmp/check.json"), b = (() => { try { return require("/tmp/check.prev.json"); } catch (e) { return null; } })();
 if (!b) process.exit(0);
-const worse = ["step","air","grade","gapMax","gapN","onroad","clash","low","isolated","deadEnds","errors"].filter((k) => a[k] > b[k] * 1.02 + 0.01);
+const worse = ["step","air","grade","gapMax","gapN","onroad","clash","low","railDeck","railRail","isolated","deadEnds","errors"].filter((k) => a[k] > b[k] * 1.02 + 0.01);
 worse.length && console.log("WORSE:", worse.join(" ")); process.exit(worse.length ? 1 : 0);'

@@ -594,3 +594,25 @@ Plan agreed with the user (stage 1-4). This release: stage 1 and most of stage 2
 - Taxi: routes by travel time (V6_TAXI_W X 0.8 / R 1.3 / A 1 / B 1.3 / L 2 against the AI speeds), taxis with a fare
   drive 15 % faster, and a taxi standing still 25 s drives through obstacles for 3 s and re-plans. taxiroute
   渋谷 -> 東京駅 1302 m left at 900 s -> 512 m; 浅草 arrived in 648 s; no loops in any case.
+
+## v6.16 (2026-12-25) — structures: buildings in the way, rails vs decks, rails vs rails, props on roads
+- test/play/structaudit.mjs (16 busy areas, streamed buildings loaded): roads / decks / tracks through buildings,
+  tracks through decks, grade tracks on carriageways, props on carriageways. check.mjs adds railDeck (tracks and decks
+  < 5.5 m apart where they overlap) and railRail (two lines crossing at < 5 m, away from stations).
+- Buildings: v6StructThrough(k) replaces v6RoadThrough — a building is taken out (open lot) when a ground road, an
+  elevated deck below its roof, or a surface / elevated track (not within 300 m of a station: station buildings stand
+  over their tracks) passes through it. The road test clips each segment against the footprint (it only tested the
+  point nearest the centre) and uses the real outline of outlined buildings (their box covered roads beside them).
+  Run where near AND far chunks are built (the far level still drew such buildings). bldRoad 114 -> 0, bldDeck 7 -> 0.
+- Deck solver: rail tracks / viaducts are obstacles too (6.5 m clear, like decks over decks).
+- v6RailClear (load, after the deck corrections, twice): where a track and a deck still overlap with < 6.5 m between
+  them, the track ramps over (or under, if there is room) at <= 3 %; two lines crossing at about the same height (both
+  on the default 8 m viaduct) -> the later line goes 6.5 m over. A ramp is not made when it would reach a platform
+  (150 m round a station of the line) or bring the line within 5 m of another line it crosses.
+  railDeck 51 -> 6, railRail 20 -> 5 (the rest are next to stations).
+- Props: parking-lot sign poles and station pylons not on a carriageway; street poles not inside another road
+  (hw + 0.6) nor deep inside their own street on a bend. propRoad (well inside a carriageway) 36 -> 11 before the last
+  fix (the rest: poles on bends, piers in wide medians by design).
+- Known: ground roads over water 15.5k samples / 230 big clusters — all drawn as bridges (railings, underside); the big
+  ones are reclaimed land that the coastline data marks as sea (船橋, 城南島, 本牧). One unnamed street meets the
+  新幹線 tracks at grade in the 品川 yard.

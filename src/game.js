@@ -3269,6 +3269,8 @@ function initWorld(n, t) {
     v6RampRepair(),
     v6TunInit(n.tun),
     v6DeckApply(n.dk),
+    v6RailClear(),
+    v6RailClear(),
     (W.sites = n.sites || []),
     (W.landmarks = {}));
   for (let c in Mf) {
@@ -5749,7 +5751,7 @@ function buildRailChunk(n, t, e, i, s, o, r, a, l, f) {
         // tall pylon with the station mark, visible over the street
         const px = h.x + Math.cos(d) * 6 + fx * 1.5,
           pz = h.z + Math.sin(d) * 6 + fz * 1.5;
-        v6Blocked(px, pz, 9.5, 1.1) ||
+        v6Blocked(px, pz, 9.5, 1.1) || onRoadP(px, pz, 0.8) ||
           (o.setColor(8225416).box(px, 0, pz, 0.32, 8, 0.32, d, {}),
           addProp(px, pz, 0.3, 8),
           r.setColor(h.color).box(px, 8.3, pz, 2.1, 1.3, 0.5, d, {}),
@@ -7246,7 +7248,7 @@ function Q9(n, t) {
   let l = W.bld;
   for (let c of a) {
     let h = c * 9;
-    l[h] < e || l[h] >= e + un || l[h + 1] < i || l[h + 1] >= i + un || l[h + 6] < 14 || n_(r, c, !0);
+    l[h] < e || l[h] >= e + un || l[h + 1] < i || l[h + 1] >= i + un || l[h + 6] < 14 || (v6StructThrough(h) ? clearBuilding(h) : n_(r, c, !0));
   }
   if ((o.count && s.add(new THREE.Mesh(o.build(), R.M.ground)), r.count)) {
     let c = new THREE.Mesh(r.build(), R.M.buildingFar);
@@ -7699,7 +7701,7 @@ function tR(n, t) {
   for (let q of _R2) {
     let G = q * 9;
     // v6.9: a building a ground road runs through is taken out (it becomes an open lot)
-    r(k[G], k[G + 1]) && k[G + 6] >= 0.5 && v6RoadThrough(G) && clearBuilding(G);
+    r(k[G], k[G + 1]) && k[G + 6] >= 0.5 && v6StructThrough(G) && clearBuilding(G);
     r(k[G], k[G + 1]) && dR(q, m, g, M, y, b, w, C, S);
   }
   for (let q of W.cleared) r(q.x, q.z) && nR(q, y, f, M, _);
@@ -28237,7 +28239,7 @@ async function aw(n) {
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get V6MEM() { return V6MEM; }, get MAPV() { return Ae; }, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6OnPlatform, deckDrawY: v6DeckDrawY, v6DeckSub, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get V6MEM() { return V6MEM; }, get MAPV() { return Ae; }, get PBpp() { return PB.pp; }, polyHas, polyNear, v6RailsAt, RAILSPEC, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6OnPlatform, deckDrawY: v6DeckDrawY, v6DeckSub, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,

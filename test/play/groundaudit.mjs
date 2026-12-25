@@ -19,6 +19,6 @@ const r = await page.evaluate(() => {
   return o;
 });
 const A9 = Math.cos(35.64 * Math.PI / 180) * 111320, R9 = 110950;
-for (const k in r) { const cl = []; for (const c of r[k]) { const f = cl.find((o) => Math.abs(o[0] - c[0]) < 150 && Math.abs(o[1] - c[1]) < 150); f ? f[2]++ : cl.push([c[0], c[1], 1]); } cl.sort((a, b) => b[2] - a[2]); console.log(k, r[k].length, 'clusters', cl.length, JSON.stringify(cl.slice(0, 4).map((c) => [(35.64 - c[1] / R9).toFixed(5), (139.755 + c[0] / A9).toFixed(5), c[2]]))); }
+for (const k in r) { const cl = []; for (const c of r[k]) { const f = cl.find((o) => Math.abs(o[0] - c[0]) < 150 && Math.abs(o[1] - c[1]) < 150); f ? f[2]++ : cl.push([c[0], c[1], 1]); } cl.sort((a, b) => b[2] - a[2]); console.log(k, r[k].length, 'big', cl.filter((c) => c[2] >= 15).length, 'clusters', cl.length, JSON.stringify(cl.slice(0, 4).map((c) => [(35.64 - c[1] / R9).toFixed(5), (139.755 + c[0] / A9).toFixed(5), c[2]]))); }
 console.log('errors', log.errors.length);
 await browser.close();

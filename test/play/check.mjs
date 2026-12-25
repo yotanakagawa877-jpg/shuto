@@ -52,7 +52,38 @@ const m = await page.evaluate(() => {
       }
     }
   }
-  Object.assign(r, { step, air, grade, gapMax: +gapMax.toFixed(2), gapN, onroad, clash, low });
+  // v6.16: rail tracks / viaducts through elevated decks (< 5.5 m apart where they overlap)
+  let railDeck = 0;
+  const RW = [];
+  if (X.v6RailsAt)
+    for (const e of W.edges) {
+      if (!e || e.dead || e.tile || !e.elev) continue;
+      for (let s = 5; s < e.len - 5; s += 10) {
+        const y = X.edgeY(e, s); if (Math.abs(y) < 0.4) continue; X.edgePos(e, s, p);
+        for (const [rr, , , ry, d] of X.v6RailsAt(p.x, p.z, RW)) {
+          if (rr.kind === 'sub' || rr.kind === 'tram' || ry < -1) continue;
+          const half = rr.kind === 'mono' ? 1.6 : X.RAILSPEC[rr.kind] && X.RAILSPEC[rr.kind].deckW ? X.RAILSPEC[rr.kind].deckW / 2 : 5.2;
+          d < e.hw + half - 0.5 && Math.abs(y - ry) < 5.5 && railDeck++;
+        }
+      }
+    }
+  // rail lines crossing each other (> 25 deg) at nearly the same height (< 5 m), away from their stations
+  let railRail = 0;
+  if (X.v6RailsAt) {
+    const rp = {}, rq = {};
+    for (const r of W.rails) {
+      if (r.kind === 'sub' || r.kind === 'tram') continue;
+      for (let s = 0; s < r.len; s += 10) {
+        X.railPos(r, s, rp); if (rp.y < -1 || r.st.some((st) => Math.abs(st.s - s) < 200)) continue;
+        for (const [o, so, , oy, d] of X.v6RailsAt(rp.x, rp.z, RW)) {
+          if (o === r || o.kind === 'sub' || o.kind === 'tram' || oy < -1 || d > 3 || Math.abs(oy - rp.y) > 5) continue;
+          X.railPos(o, so, rq);
+          Math.abs(rp.dx * rq.dx + rp.dz * rq.dz) < 0.9 && railRail++;
+        }
+      }
+    }
+  }
+  Object.assign(r, { step, air, grade, gapMax: +gapMax.toFixed(2), gapN, onroad, clash, low, railDeck, railRail });
   // road graph parts
   const N = W.nodes.length, comp = new Int32Array(N).fill(-1), sizes = [];
   for (let s = 0; s < N; s++) {

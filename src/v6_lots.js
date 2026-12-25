@@ -67,7 +67,7 @@ function v6FillLots(rc, y, M, _, P) {
         y.setColor([0.62, 0.62, 0.58]);
         for (let u = a + 0.85; u + 1.4 < c; u += 2.5) y.quad([u, 0.06, b + 1.78], [u + 1.3, 0.06, b + 1.78], [u + 1.3, 0.06, b + 1.62], [u, 0.06, b + 1.62], [0, 1, 0]);
         // one sign and pay machine per block, at the first lot cell that touches a road side
-        if (!signs.has(bx * 65536 + bz) && (!isFree(x, z - C) || !isFree(x - C, z))) {
+        if (!signs.has(bx * 65536 + bz) && (!isFree(x, z - C) || !isFree(x - C, z)) && !onRoadP(a + 0.6, b + 0.6, 0.8)) {
           signs.add(bx * 65536 + bz);
           const px = a + 0.6, pz = b + 0.6;
           (M.setColor(8158332).box(px, 0, pz, 0.12, 3.4, 0.12, 0, {}), y.setColor([0.95, 0.76, 0.05]).box(px, 3.4, pz, 0.9, 0.9, 0.12, 0, {}));

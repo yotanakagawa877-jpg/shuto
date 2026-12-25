@@ -159,7 +159,9 @@ function v6GuideSigns(rc, grp) {
 var _v6RN = [];
 function v6OtherRoad(x, z, own) {
   roadsNear(x, z, 16, _v6RN);
-  for (const o of _v6RN) if (o.e !== own && o.d < o.e.hw + 0.3) return !0;
+  for (const o of _v6RN) if (o.e !== own && !o.e.dead && o.d < o.e.hw + 0.6 && !(o.e.elev && Math.abs(edgeY(o.e, o.s)) > 3)) return !0;
+  // v6.16: on a bend the pole set off the chord can stand well inside its own street
+  for (const o of _v6RN) if (o.e === own && o.d < own.hw - 0.6) return !0;
   const A = W.nodes[own.a], B = W.nodes[own.b];
   return (A && Math.hypot(x - A.x, z - A.z) < (A.r || 4) + 1.5) || (B && Math.hypot(x - B.x, z - B.z) < (B.r || 4) + 1.5);
 }

@@ -160,6 +160,21 @@ function v6DeckPass(ST, G, q, p, pf) {
         goUp ? (lo[i] = Math.max(lo[i], up)) : (hi[i] = Math.min(hi[i], dn));
         any = !0;
       }
+      // v6.16: rail viaducts / tracks crossing under or over the deck: 6.5 m clear (the 新幹線 viaduct ran through
+      // the expressway deck at 浜松町, both at 18 m)
+      for (const [r, , , ry, d] of v6RailsAt(p.x, p.z, _wr)) {
+        if (r.kind === 'sub' || r.kind === 'tram' || ry < -1) continue;
+        const half = r.kind === 'mono' ? 1.6 : RAILSPEC[r.kind] && RAILSPEC[r.kind].deckW ? RAILSPEC[r.kind].deckW / 2 : 5.2;
+        if (d > e.hw + half) continue;
+        const need = 6.5, dy = y - ry;
+        if (Math.abs(dy) >= need) continue;
+        const up = ry + need, dn = ry - need, under = y < -0.3;
+        const okUp = under ? up <= -0.3 : !0, okDn = under ? !0 : dn >= 0.5;
+        if (!okUp && !okDn) continue;
+        const goUp = okUp && (!okDn || Math.abs(up - y) <= Math.abs(dn - y));
+        goUp ? (lo[i] = Math.max(lo[i], up)) : (hi[i] = Math.min(hi[i], dn));
+        any = !0;
+      }
     }
     if (!any) return;
     // wanted change at the constrained samples
@@ -700,4 +715,89 @@ function v6DeckApart() {
   });
   DECK.apart = moved;
   DECK.apartRev = rev;
+}
+// ---------------------------------------------------------------------------------------------------------------
+// v6.16 rail viaducts clear of the expressway decks: where a surface / elevated track and an elevated road deck
+// overlap with less than 6.5 m between them (after the deck solve, which already keeps decks off the rails where it
+// can), the track is lifted over the deck (or taken under it when there is room) at <= 3 % and back; not within
+// 150 m of its own stations (platform heights stay).
+// ---------------------------------------------------------------------------------------------------------------
+var _wr2 = [];
+function v6RailClear() {
+  const q = [], p = {}, NEED = 6.5, G = 0.03;
+  let n = 0;
+  for (const r of W.rails) {
+    if (r.kind === 'sub' || r.kind === 'tram') continue;
+    const P = r.path, m = P.length, cum = r.cum;
+    const ys = r.ys ? r.ys.slice() : new Array(m).fill(r.y);
+    const want = new Float64Array(m).fill(NaN);
+    const nearSt = (s) => r.st.some((st) => Math.abs(st.s - s) < 150);
+    for (let s = 0; s < r.len; s += 6) {
+      railPos(r, s, p);
+      if (p.y < -1 || nearSt(s)) continue;
+      const half = r.kind === 'mono' ? 1.6 : RAILSPEC[r.kind] && RAILSPEC[r.kind].deckW ? RAILSPEC[r.kind].deckW / 2 : 5.2;
+      // two lines crossing at about the same height (both on the default 8 m viaduct): the later line goes over
+      const ri = W.rails.indexOf(r), px0 = p.x, pz0 = p.z, py0 = p.y, pdx = p.dx, pdz = p.dz;
+      for (const [o, so, , oy, d] of v6RailsAt(px0, pz0, _wr2)) {
+        if (o === r || o.kind === 'sub' || o.kind === 'tram' || d > 4 || oy < -1 || W.rails.indexOf(o) > ri || Math.abs(oy - py0) >= 5) continue;
+        const oq = {};
+        railPos(o, so, oq);
+        if (Math.abs(pdx * oq.dx + pdz * oq.dz) >= 0.9 || o.st.some((st) => Math.abs(st.s - so) < 150)) continue;
+        const T = oy + NEED;
+        let a = 0;
+        while (a < m - 2 && cum[a + 1] <= s) a++;
+        for (const i of [a, a + 1]) want[i] = Math.max(isNaN(want[i]) ? ys[i] : want[i], T);
+      }
+      railPos(r, s, p);
+      for (const h of roadsNear(p.x, p.z, 20, q)) {
+        const e = h.e;
+        if (e.dead || !e.elev || h.d > e.hw + half - 0.3) continue;
+        const dy = edgeY(e, h.s);
+        if (Math.abs(dy) < 0.4 || Math.abs(dy - p.y) >= NEED) continue;
+        let T = p.y > dy ? dy + NEED : dy - NEED;
+        T < 0.5 && (T = dy + NEED);
+        // the segment holding s: both its points take the height
+        let a = 0;
+        while (a < m - 2 && cum[a + 1] <= s) a++;
+        for (const i of [a, a + 1]) {
+          const cur = isNaN(want[i]) ? ys[i] : want[i];
+          want[i] = T > p.y ? Math.max(cur, T) : Math.min(cur, T);
+        }
+      }
+    }
+    // each wanted point ramps in and out at <= 3 %; a ramp that would reach a platform (150 m round a station of
+    // this line) is not made (no step next to a station) -- per point, the other crossings of the line still clear
+    const base = ys.slice();
+    let ch = !1;
+    for (let i = 0; i < m; i++) {
+      if (isNaN(want[i])) continue;
+      const T = want[i], upw = T > base[i];
+      let lo = i, hi = i;
+      while (lo > 0 && Math.abs(T - base[lo - 1]) - G * (cum[i] - cum[lo - 1]) > 0.01) lo--;
+      while (hi < m - 1 && Math.abs(T - base[hi + 1]) - G * (cum[hi + 1] - cum[i]) > 0.01) hi++;
+      let ok = !0;
+      for (let k = lo; k <= hi && ok; k++) nearSt(cum[k]) && (ok = !1);
+      // ... nor one that would bring the line within 5 m of another line it crosses
+      for (let k = lo; k <= hi && ok; k++) {
+        const v = upw ? T - G * Math.abs(cum[k] - cum[i]) : T + G * Math.abs(cum[k] - cum[i]), nv = upw ? Math.max(ys[k], v) : Math.min(ys[k], v);
+        const kx = P[k][0], kz = P[k][1], k2 = P[Math.min(m - 1, k + 1)], dxr = k2[0] - kx, dzr = k2[1] - kz, Lr = Math.hypot(dxr, dzr) || 1;
+        for (const [o, so, , oy, d] of v6RailsAt(kx, kz, _wr2)) {
+          if (o === r || o.kind === 'sub' || o.kind === 'tram' || d > 4 || oy < -1) continue;
+          railPos(o, so, p);
+          if (Math.abs((dxr * p.dx + dzr * p.dz) / Lr) >= 0.9) continue;
+          Math.abs(nv - oy) < 5 && Math.abs(base[k] - oy) >= 5 && (ok = !1);
+        }
+      }
+      if (!ok) { DECK.railSkip = (DECK.railSkip || 0) + 1; continue; }
+      for (let k = lo; k <= hi; k++) {
+        const v = upw ? T - G * Math.abs(cum[k] - cum[i]) : T + G * Math.abs(cum[k] - cum[i]);
+        upw ? v > ys[k] && (ys[k] = v) : v < ys[k] && (ys[k] = v);
+      }
+      ch = !0;
+    }
+    if (!ch) continue;
+    r.ys = ys;
+    n++;
+  }
+  DECK.railClear = n;
 }
