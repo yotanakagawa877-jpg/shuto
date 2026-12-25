@@ -723,23 +723,33 @@ function v6DeckApart() {
 // 150 m of its own stations (platform heights stay).
 // ---------------------------------------------------------------------------------------------------------------
 var _wr2 = [];
-function v6RailClear() {
-  const q = [], p = {}, NEED = 6.5, G = 0.03;
+function v6RailClear(only) {
+  const t0 = performance.now(), q = [], p = {}, NEED = 6.5, G = 0.03;
+  // v6.16: 64 m cells holding an elevated deck (roads are only looked up there: 2700 km of track)
+  if (!DECK.elevCells) {
+    DECK.elevCells = new Set();
+    for (const e of W.edges) {
+      if (!e || e.dead || !e.elev) continue;
+      for (const [x, z] of e.pts) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) DECK.elevCells.add((Math.floor(x / 64) + a) * 65536 + Math.floor(z / 64) + b);
+    }
+    W.rails.forEach((r, i) => (r.__i = i));
+  }
+  const EC = DECK.elevCells, changed = new Set();
   let n = 0;
   for (const r of W.rails) {
-    if (r.kind === 'sub' || r.kind === 'tram') continue;
+    if (r.kind === 'sub' || r.kind === 'tram' || (only && !only.has(r))) continue;
     const P = r.path, m = P.length, cum = r.cum;
     const ys = r.ys ? r.ys.slice() : new Array(m).fill(r.y);
     const want = new Float64Array(m).fill(NaN);
     const nearSt = (s) => r.st.some((st) => Math.abs(st.s - s) < 150);
-    for (let s = 0; s < r.len; s += 6) {
+    for (let s = 0; s < r.len; s += 10) {
       railPos(r, s, p);
       if (p.y < -1 || nearSt(s)) continue;
       const half = r.kind === 'mono' ? 1.6 : RAILSPEC[r.kind] && RAILSPEC[r.kind].deckW ? RAILSPEC[r.kind].deckW / 2 : 5.2;
       // two lines crossing at about the same height (both on the default 8 m viaduct): the later line goes over
-      const ri = W.rails.indexOf(r), px0 = p.x, pz0 = p.z, py0 = p.y, pdx = p.dx, pdz = p.dz;
+      const ri = r.__i, px0 = p.x, pz0 = p.z, py0 = p.y, pdx = p.dx, pdz = p.dz;
       for (const [o, so, , oy, d] of v6RailsAt(px0, pz0, _wr2)) {
-        if (o === r || o.kind === 'sub' || o.kind === 'tram' || d > 4 || oy < -1 || W.rails.indexOf(o) > ri || Math.abs(oy - py0) >= 5) continue;
+        if (o === r || o.kind === 'sub' || o.kind === 'tram' || d > 4 || oy < -1 || o.__i > ri || Math.abs(oy - py0) >= 5) continue;
         const oq = {};
         railPos(o, so, oq);
         if (Math.abs(pdx * oq.dx + pdz * oq.dz) >= 0.9 || o.st.some((st) => Math.abs(st.s - so) < 150)) continue;
@@ -749,6 +759,7 @@ function v6RailClear() {
         for (const i of [a, a + 1]) want[i] = Math.max(isNaN(want[i]) ? ys[i] : want[i], T);
       }
       railPos(r, s, p);
+      if (EC.has(Math.floor(p.x / 64) * 65536 + Math.floor(p.z / 64)))
       for (const h of roadsNear(p.x, p.z, 20, q)) {
         const e = h.e;
         if (e.dead || !e.elev || h.d > e.hw + half - 0.3) continue;
@@ -797,7 +808,10 @@ function v6RailClear() {
     }
     if (!ch) continue;
     r.ys = ys;
+    changed.add(r);
     n++;
   }
-  DECK.railClear = n;
+  DECK.railClear = (DECK.railClear || 0) + n;
+  DECK.railT = (DECK.railT || 0) + Math.round(performance.now() - t0);
+  return changed;
 }

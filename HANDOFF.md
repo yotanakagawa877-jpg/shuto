@@ -616,3 +616,9 @@ Plan agreed with the user (stage 1-4). This release: stage 1 and most of stage 2
 - Known: ground roads over water 15.5k samples / 230 big clusters — all drawn as bridges (railings, underside); the big
   ones are reclaimed land that the coastline data marks as sea (船橋, 城南島, 本牧). One unnamed street meets the
   新幹線 tracks at grade in the 品川 yard.
+
+## v6.17 (2026-12-25) — load time of the v6.16 passes
+- v6RailClear samples every 10 m, looks roads up only in 64 m cells holding an elevated deck, caches line indexes and
+  re-checks only the lines changed in the first pass: ~1.1 s at load (headless). v6StructThrough results are cached per
+  building (5.8k checks, 66 ms in all) and the station scan runs only when a track is inside the footprint.
+- Boot (headless, this container): v6.15 75 s, v6.17 73-81 s (run-to-run spread ~8 s). railDeck 5, railRail 3.

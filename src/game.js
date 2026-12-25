@@ -3269,8 +3269,7 @@ function initWorld(n, t) {
     v6RampRepair(),
     v6TunInit(n.tun),
     v6DeckApply(n.dk),
-    v6RailClear(),
-    v6RailClear(),
+    v6RailClear(v6RailClear()),
     (W.sites = n.sites || []),
     (W.landmarks = {}));
   for (let c in Mf) {

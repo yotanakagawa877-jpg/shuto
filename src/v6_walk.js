@@ -145,7 +145,14 @@ function v6RoadThrough(k) {
 }
 // v6.16: building k is in the way of a ground road, an elevated deck below its roof, or a surface / elevated track
 // (checked where chunks are built near and far: from a distance the far level still showed such buildings)
+const _v6ST = new Map();
 function v6StructThrough(k) {
+  const B = W.bld, key = k + ':' + B[k] + ':' + B[k + 1];
+  let v = _v6ST.get(key);
+  if (v === void 0) { const t = performance.now(); _v6ST.size > 200000 && _v6ST.clear(); _v6ST.set(key, (v = v6StructThrough0(k))); V6MEM.stT = (V6MEM.stT || 0) + performance.now() - t; V6MEM.stN = (V6MEM.stN || 0) + 1; }
+  return v;
+}
+function v6StructThrough0(k) {
   const B = W.bld, x = B[k], z = B[k + 1], c = Math.cos(B[k + 2]), sn = Math.sin(B[k + 2]), hw = B[k + 3] / 2 - 0.5, hd = B[k + 4] / 2 - 0.5, top = B[k + 6];
   if (hw < 1 || hd < 1) return !1;
   const PP = PB.pp && PB.pp[k / 9];
@@ -178,13 +185,12 @@ function v6StructThrough(k) {
     const y = h.e.elev ? edgeY(h.e, sm) : 0;
     if (Math.abs(y) <= 0.6 || (y > 0.6 && y < top + 0.5)) return !0;
   }
-  // (station buildings stand over their tracks)
-  if (W.stations.some((S) => Math.abs(S.x - x) < 300 && Math.abs(S.z - z) < 300)) return !1;
   for (const [r, s, side, y] of v6RailsAt(x, z, _wr)) {
     if (r.kind === 'sub' || y < -1 || y > top + 0.5) continue;
     const o = {};
     railPos(r, s, o);
-    if (inside(o.x, o.z)) return !0;
+    // (station buildings stand over their tracks: only checked when a track is inside)
+    if (inside(o.x, o.z)) return !r.st.some((st) => Math.abs(st.x - x) < 300 && Math.abs(st.z - z) < 300) && !W.stations.some((S) => Math.abs(S.x - x) < 300 && Math.abs(S.z - z) < 300);
   }
   return !1;
 }
