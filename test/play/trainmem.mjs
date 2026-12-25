@@ -10,7 +10,7 @@ await page.evaluate(async () => {
 });
 const out = [];
 for (let t = 0; t <= (+process.env.SEC || 180); t += 10) {
-  const r = await page.evaluate(() => { const i = __G.R.renderer.info; return { geo: i.memory.geometries, tex: i.memory.textures, tri: i.render.triangles, used: Math.round(performance.memory.usedJSHeapSize / 1e6), tot: Math.round(performance.memory.totalJSHeapSize / 1e6), mode: __G.P.mode, x: Math.round(__G.P.x), z: Math.round(__G.P.z) }; });
+  const r = await page.evaluate(() => { const i = __G.R.renderer.info, V = __G.X.V6MEM; return { gpuMB: Math.round((V.buf + V.tex) / 1048576), bufMB: Math.round(V.buf / 1048576), texMB: Math.round(V.tex / 1048576), k: V.k, view: __G.R.Q.view, geo: i.memory.geometries, tex: i.memory.textures, tri: i.render.triangles, used: Math.round(performance.memory.usedJSHeapSize / 1e6), tot: Math.round(performance.memory.totalJSHeapSize / 1e6), mode: __G.P.mode, x: Math.round(__G.P.x), z: Math.round(__G.P.z) }; });
   out.push([t, r.used, r.tot, r.geo, r.tex, Math.round(r.tri / 1000)]);
   console.log(t, JSON.stringify(r));
   // move along the line like a train (20 m/s), streaming chunks on the way

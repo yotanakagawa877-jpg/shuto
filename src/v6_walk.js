@@ -149,6 +149,13 @@ function v6TaxiWatch(c, dt) {
   if (R.wBest === void 0 || R.wDest !== R.dest) ((R.wBest = d), (R.wT = 0), (R.wN = 0), (R.wDest = R.dest));
   if (d < R.wBest - 80) ((R.wBest = d), (R.wT = 0));
   else R.wT += dt;
+  // v6.15: standing still 25 s (a car in the way, a signal that never lets it go): drive through for 3 s and re-plan
+  R.wS = c.v < 0.3 ? (R.wS || 0) + dt : 0;
+  if (R.wS > 25) {
+    R.wS = 0;
+    c.ghost = 3;
+    c.replan && c.e && c.replan(c, c.dir > 0 ? c.e.b : c.e.a, c.dir > 0 ? c.e.a : c.e.b);
+  }
   if (R.wT > 90) {
     R.wT = 0;
     if (++R.wN >= 2) return uw();
@@ -203,7 +210,8 @@ function v6DeckDrawY(K, s) {
 
 // v6.13 taxi routes: ground roads first (the expressway only when it saves a lot), and an edge that the taxi has
 // already driven twice for this fare costs 4x / 16x (a loop round the same blocks re-plans another way)
-const V6_TAXI_W = { X: 1.25, R: 1.6, A: 0.85, B: 0.95, L: 1.4 };
+// v6.15: travel-time weights (AI speeds X 24 / R 14 / A 15.5 / B 12 / L 8.5 m/s), expressway mildly discouraged
+const V6_TAXI_W = { X: 0.8, R: 1.3, A: 1, B: 1.3, L: 2 };
 function v6TaxiRoute(c, o, u, s, cc) {
   const pen = c.fare && c.vis ? c.vis.pen : null;
   RT.pen = pen;
@@ -272,7 +280,7 @@ function v6MemGovern() {
   mb > V6MEM.peak && (V6MEM.peak = mb);
   if (!Q) return mb;
   Q.view0 || (Q.view0 = Q.view);
-  const budget = Q === Tv.low ? 420 : Q === Tv.mid ? 640 : 900;
+  const budget = Q === Tv.low ? 360 : Q === Tv.mid ? 640 : 900;
   V6MEM.k = mb > budget ? Math.max(0.6, V6MEM.k - 0.06) : mb < budget * 0.8 ? Math.min(1, V6MEM.k + 0.02) : V6MEM.k;
   Q.view = Math.round(Q.view0 * V6MEM.k);
   return mb;
@@ -315,4 +323,54 @@ function v6LeavePlatform(S) {
   ((player_P.x = b.x), (player_P.z = b.z), (player_P.y = Math.max(0.2, groundAt(b.x, b.z))), (player_P.vy = 0), (G.cam.snap = !0));
   toast(S.ja + '\u99C5\u306E\u6539\u672D\u3092\u51FA\u305F');
   return !0;
+}
+// v6.15 map: a station under a tap (its point or one of its entrances within r m)
+function v6MapStationAt(x, z, r) {
+  let b = null, bd = r;
+  for (const S of W.stations) {
+    if (!S.lines || !S.lines.length) continue;
+    for (const p of [S, ...(S.entrances || [])]) { const d = Math.hypot(p.x - x, p.z - z); d < bd && ((bd = d), (b = S)); }
+  }
+  return b;
+}
+function v6MapStationMenu(S, r) {
+  const items = [{ label: '\u76EE\u7684\u5730\u306B\u3059\u308B', sub: S.ja + '\u99C5', color: '#ffd23f', buttons: [{ text: '\u8A2D\u5B9A', fn: () => { const e = (S.entrances || [])[0] || S; setWaypoint([e.x, e.z]); drawBig(); } }] }];
+  const seen = new Set();
+  for (const L of S.lines) {
+    const nm = L.rail.ja || L.rail.name || '';
+    if (seen.has(nm)) continue;
+    seen.add(nm);
+    items.push({ label: '\u30DB\u30FC\u30E0\u3078\u79FB\u52D5\uFF1A' + nm, sub: L.rail.ys && L.rail.ys[L.st.i] < -1 ? '\u5730\u4E0B\u30DB\u30FC\u30E0' : '', color: typeof L.rail.color === 'string' ? L.rail.color : '#2fd36a', buttons: [{ text: '\u884C\u304F', fn: () => {
+      if (player_P.mode !== 'foot' || Ke() > 0) return toast(player_P.mode !== 'foot' ? '\u5F92\u6B69\u306E\u3068\u304D\u306B\u4F7F\u3048\u307E\u3059' : '\u624B\u914D\u4E2D\u306F\u4F7F\u3048\u307E\u305B\u3093');
+      pause(!1);
+      v6ToPlatform(S, L);
+    } }] });
+    if (items.length > 9) break;
+  }
+  xe.listMenu(S.ja + '\u99C5', items, '\u9589\u3058\u308B');
+}
+// v6.15 lazy sign textures: ~680 landmark / shop / park signs (320x80 canvases, ~68 MB of canvas memory, iOS Safari
+// caps canvas memory) were drawn at load for the whole map although only those in view are ever shown. The texture
+// starts as a 1x1 placeholder; the first time a mesh using it is about to be rendered the sign is drawn and the
+// material gets a fresh texture (its canvas is shrunk after the upload, P2).
+function v6LazyTex(draw) {
+  const [c] = Ne(1, 1), t = Fe(c, { rep: !1 });
+  t.userData.draw = draw;
+  return t;
+}
+function v6LazySign(r, sc, cam, geo, m) {
+  const t = m && m.map;
+  if (!t || !t.userData || !t.userData.draw) return;
+  const [c, ctx] = Ne(320, 80);
+  t.userData.draw(ctx);
+  V6MEM.lazy = (V6MEM.lazy || 0) + 1;
+  const n = Fe(c, { rep: !1 });
+  t.userData.draw = null;
+  m.map === t && (m.map = n);
+  m.emissiveMap === t && (m.emissiveMap = n);
+  t.dispose();
+}
+// meshes made with a lazy material anywhere get the hook (run after the world is built and on new chunks' signs)
+function v6LazyHook(root) {
+  root.traverse((o) => { o.isMesh && o.material && o.material.map && o.material.map.userData && o.material.map.userData.draw && (o.onBeforeRender = v6LazySign); });
 }

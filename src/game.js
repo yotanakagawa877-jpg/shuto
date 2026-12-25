@@ -905,6 +905,8 @@ var pp = class extends cs {
   }
 };
 var ce = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP",sans-serif';
+// v6.15: default quad / triangle uvs (allocated on every call before)
+var _QUV = [[0, 0], [1, 0], [1, 1], [0, 1]], _TUV = [[0, 0], [1, 0], [0.5, 1]];
 function Ne(n, t) {
   let e = document.createElement('canvas');
   return ((e.width = n), (e.height = t), [e, e.getContext('2d')]);
@@ -3364,9 +3366,12 @@ function rgFind(k) {
   }
   return -1;
 }
+var _rnS = new Set();
 function roadsNear(n, t, e, i) {
   i.length = 0;
-  let s = new Set();
+  // v6.15: one reused set; no array destructuring (both made ~0.5 GB of garbage per teleport)
+  let s = _rnS;
+  s.clear();
   for (let o = Math.floor((n - e) / Nn); o <= Math.floor((n + e) / Nn); o++)
     for (let r = Math.floor((t - e) / Nn); r <= Math.floor((t + e) / Nn); r++) {
       const ai = rgFind(Rs(o, r)), TL = TS.on ? TS.grid.get(Rs(o, r)) : null, nG = ai >= 0 ? RGO[ai + 1] - RGO[ai] : 0;
@@ -3378,8 +3383,12 @@ function roadsNear(n, t, e, i) {
           let f = Math.floor(l / 4096),
             u = l % 4096,
             c = W.edges[f],
-            [h, d] = c.pts[u],
-            [p, x] = c.pts[u + 1],
+            P0 = c.pts[u],
+            P1 = c.pts[u + 1],
+            h = P0[0],
+            d = P0[1],
+            p = P1[0],
+            x = P1[1],
             m = p - h,
             g = x - d,
             M = m * m + g * g || 1,
@@ -4795,12 +4804,7 @@ var Mt = class {
     }
     quad(t, e, i, s, o, r, a) {
       o || (o = Gv(Bv(Tp(e, t), Tp(i, t))));
-      let l = r || [
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          [0, 1],
-        ],
+      let l = r || _QUV,
         f = a || l;
       (this.v(t[0], t[1], t[2], o[0], o[1], o[2], l[0][0], l[0][1], f[0][0], f[0][1]),
         this.v(e[0], e[1], e[2], o[0], o[1], o[2], l[1][0], l[1][1], f[1][0], f[1][1]),
@@ -4811,11 +4815,7 @@ var Mt = class {
     }
     tri(t, e, i, s, o) {
       s || (s = Gv(Bv(Tp(e, t), Tp(i, t))));
-      let r = o || [
-        [0, 0],
-        [1, 0],
-        [0.5, 1],
-      ];
+      let r = o || _TUV;
       (this.v(t[0], t[1], t[2], s[0], s[1], s[2], r[0][0], r[0][1]),
         this.v(e[0], e[1], e[2], s[0], s[1], s[2], r[1][0], r[1][1]),
         this.v(i[0], i[1], i[2], s[0], s[1], s[2], r[2][0], r[2][1]));
@@ -5134,12 +5134,13 @@ function mtBake(m) {
       if (v === void 0) return !1;
       g[j * w + i] = v;
     }
+  // central-difference gradients at the corners (v6.15: made once, not per vertex)
+  const gx = (q) => (g[q + 1] - g[q - 1]) / (2 * S), gz = (q) => (g[q + w] - g[q - w]) / (2 * S);
   const H = (x, z, out) => {
     const fi = (x - TERR.GX0) / S - i0, fj = (z - TERR.GZ0) / S - j0, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, k = j * w + i;
     const a = g[k], b = g[k + 1], c = g[k + w], d = g[k + w + 1];
     if (out) {
-      // central-difference gradients at the corners, interpolated (smooth shading like the texture path)
-      const gx = (q) => (g[q + 1] - g[q - 1]) / (2 * S), gz = (q) => (g[q + w] - g[q - w]) / (2 * S);
+      // interpolated (smooth shading like the texture path)
       out[0] = (gx(k) * (1 - u) + gx(k + 1) * u) * (1 - v) + (gx(k + w) * (1 - u) + gx(k + w + 1) * u) * v;
       out[1] = (gz(k) * (1 - u) + gz(k + 1) * u) * (1 - v) + (gz(k + w) * (1 - u) + gz(k + w + 1) * u) * v;
     }
@@ -5180,6 +5181,7 @@ function terrFlat(x0, z0, x1, z1) {
 // v6 terrain: cut triangles along a world grid (G m, aligned with the height texels) so the vertex-shader height field
 // bends roads, ground and long walls along the slopes. Every triangle is cut on the same lines, so neighbours share
 // their new vertices (no T-junction cracks). All per-vertex attributes are interpolated.
+var _mtVB = new Float64Array(0);
 function mtTess(m, G) {
   const n = m.nv, p = m._p;
   if (!n) return;
@@ -5198,17 +5200,46 @@ function mtTess(m, G) {
   const A = [['_p', 3], ['_n', 3], ['_uv', 2]];
   m.c && A.push(['_c', 3]);
   m.Mt && A.push(['_M', 1, 1]);
-  const NA = A.length, src = A.map(([k]) => m[k]), W2 = A.map((a) => a[1]), out = A.map(() => []);
-  const get = (i) => A.map((a, q) => Array.from(src[q].subarray(i * W2[q], (i + 1) * W2[q])));
-  const lerp = (u, v, t) => A.map((a, q) => (a[2] ? u[q].slice() : u[q].map((x, c) => x + (v[q][c] - x) * t)));
-  const emit = (v) => { for (let q = 0; q < NA; q++) for (const x of v[q]) out[q].push(x); };
-  // split a convex polygon by the line (axis ax: 0 = x, 2 = z) at value c
+  // v6.15: vertices live in one reused Float64 scratch buffer and the output grows in typed arrays (the per-vertex JS
+  // arrays made ~2 GB of garbage in 12 s after a teleport: JS heap peaks of 900 MB on low quality)
+  const NA = A.length, src = A.map(([k]) => m[k]), W2 = A.map((a) => a[1]), OF = [], CP = A.map((a) => !!a[2]);
+  let TW = 0;
+  for (let q = 0; q < NA; q++) ((OF[q] = TW), (TW += W2[q]));
+  let VB = _mtVB.length >= TW * 64 ? _mtVB : (_mtVB = new Float64Array(TW * 256)), vn = 0;
+  const addV = () => {
+    if ((vn + 1) * TW > VB.length) { const nb = new Float64Array(VB.length * 2); nb.set(VB); VB = _mtVB = nb; }
+    return vn++;
+  };
+  const loadV = (i) => {
+    const v = addV(), o = v * TW;
+    for (let q = 0; q < NA; q++) { const w = W2[q], S = src[q], b = i * w, d = o + OF[q]; for (let c = 0; c < w; c++) VB[d + c] = S[b + c]; }
+    return v;
+  };
+  const lerpV = (a, b, t) => {
+    const v = addV(), o = v * TW, oa = a * TW, ob = b * TW;
+    for (let q = 0; q < NA; q++) for (let c = OF[q], e = OF[q] + W2[q]; c < e; c++) VB[o + c] = CP[q] ? VB[oa + c] : VB[oa + c] + (VB[ob + c] - VB[oa + c]) * t;
+    return v;
+  };
+  let cap = Math.max(64, Math.ceil(n * 1.6)), on = 0;
+  const out = A.map((a, q) => new src[q].constructor(cap * W2[q]));
+  const grow = (need) => {
+    if (need <= cap) return;
+    cap = Math.max(need, Math.ceil(cap * 1.5));
+    for (let q = 0; q < NA; q++) { const nb = new src[q].constructor(cap * W2[q]); nb.set(out[q]); out[q] = nb; }
+  };
+  const emit = (v) => {
+    grow(on + 1);
+    const o = v * TW;
+    for (let q = 0; q < NA; q++) { const w = W2[q], O = out[q], d = on * w, s0 = o + OF[q]; for (let c = 0; c < w; c++) O[d + c] = VB[s0 + c]; }
+    on++;
+  };
+  // split a convex polygon (vertex indices) by the line (axis ax: 0 = x, 2 = z) at value c
   const cut = (poly, ax, c) => {
     const L = [], Rr = [];
     for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length], da = a[0][ax] - c, db = b[0][ax] - c;
+      const a = poly[i], b = poly[(i + 1) % poly.length], da = VB[a * TW + ax] - c, db = VB[b * TW + ax] - c;
       (da <= 0 && L.push(a), da >= 0 && Rr.push(a));
-      if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const v = lerp(a, b, da / (da - db)); (L.push(v), Rr.push(v)); }
+      if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const v = lerpV(a, b, da / (da - db)); (L.push(v), Rr.push(v)); }
     }
     return [L, Rr];
   };
@@ -5220,10 +5251,13 @@ function mtTess(m, G) {
     }
     const gx0 = Math.floor((a0 - ox) / G), gx1 = Math.floor((a1 - ox) / G), gz0 = Math.floor((b0 - oz) / G), gz1 = Math.floor((b1 - oz) / G);
     if (gx0 === gx1 && gz0 === gz1) {
-      for (let q = 0; q < NA; q++) { const w = W2[q], S = src[q], O = out[q]; for (let c = k * w, e = (k + 3) * w; c < e; c++) O.push(S[c]); }
+      grow(on + 3);
+      for (let q = 0; q < NA; q++) { const w = W2[q], S = src[q], O = out[q]; for (let c = k * w, e = (k + 3) * w, d = on * w; c < e; c++, d++) O[d] = S[c]; }
+      on += 3;
       continue;
     }
-    let polys = [[get(k), get(k + 1), get(k + 2)]];
+    vn = 0;
+    let polys = [[loadV(k), loadV(k + 1), loadV(k + 2)]];
     for (let g = gx0 + 1; g <= gx1; g++) {
       const c = ox + g * G, nx = [];
       for (const P of polys) { const [l, r] = cut(P, 0, c); (l.length >= 3 && nx.push(l), r.length >= 3 && nx.push(r)); }
@@ -5236,9 +5270,9 @@ function mtTess(m, G) {
     }
     for (const P of polys) for (let i = 1; i + 1 < P.length; i++) (emit(P[0]), emit(P[i]), emit(P[i + 1]));
   }
-  // exact-size arrays (no doubling): chunk builds come in bursts and every spare buffer waits for the GC
-  const nv = out[0].length / 3;
-  for (let q = 0; q < NA; q++) m[A[q][0]] = new src[q].constructor(out[q]);
+  // exact-size arrays: chunk builds come in bursts and every spare buffer waits for the GC
+  const nv = on;
+  for (let q = 0; q < NA; q++) m[A[q][0]] = out[q].length === nv * W2[q] ? out[q] : out[q].slice(0, nv * W2[q]);
   m.B && (m._A = m._A.slice(0, nv * 2));
   m.c || (m._c = null);
   m.cap = nv;
@@ -7548,7 +7582,13 @@ function tR(n, t) {
           ? (K.ow || K.lanes > 1 ? (K.ow ? 0 : (j(0.12, 15251747, 0.13, 'solid'), j(-0.12, 15251747, 0.13, 'solid')), laneDashes(K, j)) : j(0, 15658730, 0.14, 'dash'),
             j(At - 0.5, 15658730, 0.14, 'solid'),
             j(-(At - 0.5), 15658730, 0.14, 'solid'))
-          : (j(At - 0.45, 15658730, 0.12, 'solid'), j(-(At - 0.45), 15658730, 0.12, 'solid'));
+          : (j(At - 0.45, 15658730, 0.12, 'solid'),
+            j(-(At - 0.45), 15658730, 0.12, 'solid'),
+            // v6.15: centre markings on the wider streets (named two-way streets >= 6 m: dashed centre line; two-way
+            // streets >= 9 m: solid centre line and a lane line each side). Unnamed residential lanes stay plain.
+            !K.ow && At * 2 >= 9
+              ? (j(0, 15658730, 0.15, 'solid'), j(At / 2, 15658730, 0.12, 'dash'), j(-At / 2, 15658730, 0.12, 'dash'))
+              : !K.ow && At * 2 >= 6 && W.roadNames[K.road] && j(0, 15658730, 0.12, 'dash'));
     }
     let _e = (St, Ut) => [Rt * 0, -wt * Ut * St, Rt * Ut * St];
     if ((K.kind === 'A' || K.kind === 'B') && !Bt) {
@@ -8294,7 +8334,10 @@ function MR(n) {
   let t = n.slice(0, 48),
     e = Math.ceil(t.length / 2),
     i = e * tr,
-    [s, o] = Ne(ja * 2, i);
+    // v6.15: half resolution on low quality (a chunk atlas was up to 1024x3072 = 16 MB of GPU memory)
+    lq = R.Q === Tv.low,
+    [s, o] = Ne(lq ? ja : ja * 2, lq ? i / 2 : i);
+  lq && o.scale(0.5, 0.5);
   t.forEach((f, u) => {
     let c = (u % 2) * ja,
       h = Math.floor(u / 2) * tr;
@@ -13318,6 +13361,7 @@ function aiUpdate(n, t) {
       (e.kind === 'X' ? 24 : e.kind === 'R' ? 14 : e.kind === 'A' ? 15.5 : e.kind === 'B' ? 12 : 8.5) *
       (n.t === 'bus' || n.t === 'truck' ? 0.82 : 1) *
       (n.temper || 1) *
+      (n.t === 'taxi' && n.fare ? 1.15 : 1) *
       (rn.uRain.value > 0.4 ? 0.85 : 1);
   if ((n.lo === void 0 && (n.lo = laneOff(e, n.dir, n.lane)), n.jc)) {
     let c = n.jc;
@@ -17153,14 +17197,13 @@ var m3 = new Map();
 function x3(n, t, e, i) {
   let s = n + t + e + i;
   if (m3.has(s)) return m3.get(s);
-  let [o, r] = Ne(320, 80);
+  // v6.15: drawn the first time it is rendered (v6LazyTex)
+  let l = v6LazyTex((r) => {
   (r.scale(0.625, 0.625), (r.fillStyle = e), r.fillRect(0, 0, 512, 128), (r.fillStyle = i), (r.textAlign = 'center'), (r.textBaseline = 'middle'));
   let a = 50;
   for (r.font = `900 ${a}px ${ce}`; r.measureText(n).width > 490 && a > 18;) ((a -= 3), (r.font = `900 ${a}px ${ce}`));
   (r.fillText(n, 256, t ? 48 : 64), t && ((r.font = `700 22px ${ce}`), r.fillText(t, 256, 104)));
-  let l = Fe(o, {
-      rep: !1,
-    }),
+  }),
     f = new THREE.MeshStandardMaterial({
       map: l,
       emissive: 16777215,
@@ -17171,6 +17214,7 @@ function x3(n, t, e, i) {
 }
 function fC(n, t, e, i, s, o, r) {
   let a = new THREE.Mesh(new THREE.PlaneGeometry(t, e), n);
+  a.onBeforeRender = v6LazySign;
   return (a.position.set(i, s, o), (a.rotation.y = r), R.scene.add(a), LM.meshes.push(a), a);
 }
 function hC(n, t, e, i, s) {
@@ -17725,14 +17769,12 @@ var g3 = new Map();
 function Kr(n, t, e, i) {
   let s = n + t + e + i;
   if (g3.has(s)) return g3.get(s);
-  let [o, r] = Ne(320, 80);
+  let l = v6LazyTex((r) => {
   (r.scale(0.625, 0.625), (r.fillStyle = e), r.fillRect(0, 0, 512, 128), (r.fillStyle = i), (r.textAlign = 'center'), (r.textBaseline = 'middle'));
   let a = 56;
   for (r.font = `900 ${a}px ${ce}`; r.measureText(n).width > 490 && a > 16;) ((a -= 3), (r.font = `900 ${a}px ${ce}`));
   (r.fillText(n, 256, t ? 50 : 64), t && ((r.font = `700 22px ${ce}`), r.fillText(t, 256, 104)));
-  let l = Fe(o, {
-      rep: !1,
-    }),
+  }),
     f = new THREE.MeshStandardMaterial({
       map: l,
       emissive: 16777215,
@@ -17744,6 +17786,7 @@ function Kr(n, t, e, i) {
 }
 function jr(n, t, e, i, s, o, r) {
   let a = new THREE.Mesh(new THREE.PlaneGeometry(t, e), n);
+  a.onBeforeRender = v6LazySign;
   return (a.position.set(i, s, o), (a.rotation.y = r), R.scene.add(a), LM.meshes.push(a), a);
 }
 function l1(n, t, e, i = 1, s) {
@@ -21495,7 +21538,10 @@ function p6(n) {
   });
   return (J3.set(n, r), r);
 }
+var _szT = null;
 function sz() {
+  // v6.15: one shared texture (24 room types each drew their own 1024x192 copy)
+  if (_szT) return _szT;
   let [n, t] = Ne(1024, 192),
     e = t.createLinearGradient(0, 0, 0, 192);
   (e.addColorStop(0, '#3a8ad8'),
@@ -21534,9 +21580,9 @@ function sz() {
       t.beginPath(),
       t.ellipse(i + 10, 80, 24, 10, 0, 0, 7),
       t.fill());
-  return Fe(n, {
+  return (_szT = Fe(n, {
     rep: !1,
-  });
+  }));
 }
 function oz(n) {
   if (K3[n]) return K3[n];
@@ -24173,6 +24219,9 @@ function hz() {
     let o = Ae.pts.size;
     if ((Ae.pts.delete(s.pointerId), Ae.pts.size < 2 && (Ae.pinch = 0), o === 1 && Ae.moved < 8)) {
       let r = t(s.clientX, s.clientY);
+      // v6.15: a tap on a station opens its menu (destination / up to a platform)
+      const st = v6MapStationAt(r[0], r[1], 22 / Ae.s);
+      if (st) return void v6MapStationMenu(st, r);
       (setWaypoint(r), drawBig());
     }
   };
@@ -25895,16 +25944,15 @@ function hh(n, t, e, i, s, o, r, a, l, f) {
   let u = n + '|' + t + '|' + e + i;
   if (G5.has(u)) {
     let m = new THREE.Mesh(new THREE.PlaneGeometry(s, o), G5.get(u));
+    m.onBeforeRender = v6LazySign;
     return (m.position.set(r, a, l), (m.rotation.y = f), R.scene.add(m), m);
   }
-  let [c, h] = Ne(320, 80);
+  let p = v6LazyTex((h) => {
   (h.scale(0.625, 0.625), (h.fillStyle = e), h.fillRect(0, 0, 512, 128), (h.fillStyle = i), (h.textAlign = 'center'), (h.textBaseline = 'middle'));
   let d = 60;
   for (h.font = `900 ${d}px ${ce}`; h.measureText(n).width > 480 && d > 20;) ((d -= 4), (h.font = `900 ${d}px ${ce}`));
   (h.fillText(n, 256, t ? 50 : 66), t && ((h.font = `700 24px ${ce}`), h.fillText(t, 256, 104)));
-  let p = Fe(c, {
-      rep: !1,
-    }),
+  }),
     x = new THREE.Mesh(
       new THREE.PlaneGeometry(s, o),
       new THREE.MeshStandardMaterial({
@@ -25914,6 +25962,7 @@ function hh(n, t, e, i, s, o, r, a, l, f) {
         emissiveIntensity: 0.5,
       }),
     );
+  x.onBeforeRender = v6LazySign;
   return (x.position.set(r, a, l), (x.rotation.y = f), R.scene.add(x), LM.emissive.push([x.material, 1.1, 0.3]), G5.set(u, x.material), x);
 }
 function mkShop5(n, t, e, i, s, o, r, a) {
@@ -28184,10 +28233,11 @@ async function aw(n) {
       ($t('hud').hidden = !1),
       (G.started = !0),
       (G.booted = !0),
+      v6LazyHook(R.scene),
       (G.diagF = 0),
       (ph = !1),
       (window.__G = {
-        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6OnPlatform, deckDrawY: v6DeckDrawY, v6DeckSub, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
+        X: { get TERR() { return TERR; }, get TUN() { return TUN; }, get DECK() { return DECK; }, get V6MEM() { return V6MEM; }, get MAPV() { return Ae; }, get PROPS() { return [...m0.values()].flat(); }, v6Blocked, v6RailUnder, v6DeckBetween, v6WalkY, v6OnPlatform, deckDrawY: v6DeckDrawY, v6DeckSub, v6DeckSolve, v6LotFree, v6RampRepair, railPos, terrH, terrW, terrPrefetch, terrProbe, maskQ, terrWriteBlock, get STOPS() { return STOPS; }, get V4() { return V4; }, get V5() { return V5; }, boardSv, get EVT() { return EVT; }, get NEWS() { return NEWS; }, get LUL() { return LUL; }, luAt, facNearest, v5FacPrompt, v5Places, get MIL() { return MIL; }, get MIL_DATA() { return MIL_DATA; }, prefAt, policeName, v5Roadblock, v5Gunshot, v5Crash, get DOGS() { return DOGS; }, get USV() { return USV; }, usvClean, usvBuild, usvRebuild, usvCode, usvParse, usvStart, usvList, usvReach, usvRaw, railGraph, get COASTERS() { return COASTERS; }, WHEELS, nearestStation, v4Interact, v4Prompt, v4DexMenu, v4AchMenu, v4SaveMenu, v4Talk, getSlot, slotKey, v4ApplySave, get SV() { return SV; }, TS, tsPrefetch, newCar, physCar, surfaceAt, edgePos, edgeY, roadsNear, get CT() { return CT; }, departMenu, MM2, svNextTrain, skipToDest, rideDestMenu, PB, XS, lg, DR, openBusMenu, rideBusDestMenu, skipBusTo },
         LM: LM,
         FIRE: FIRE,
         WP: WP,

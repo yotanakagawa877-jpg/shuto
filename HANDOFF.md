@@ -564,3 +564,33 @@ Plan agreed with the user (stage 1-4). This release: stage 1 and most of stage 2
   0.78 MB gzip) and ~90 MB more memory for 48k deck triangles (Node bench: build 40 ms, ray 7 us, step 0.07 ms). The
   float / sink / invisible-wall problems were the drawn decks not matching the physics heights (fixed in v6.13/14), which
   a physics engine fed from the same data would not have changed; the memory is what ended the iPhone sessions.
+
+## v6.15 (2026-12-25) — memory (canvas / textures / garbage), map -> platform, deck overlaps, street centre lines
+- Memory measured on low on a train near 新宿 (test/play/trainmem.mjs now prints the GPU meter): GPU 330-350 MB =
+  buffers ~165 + textures ~180; JS heap 460-530 MB with peaks of ~900 MB after a teleport (train skip / fast travel).
+  - ~680 landmark / shop / park signs (x3, Kr, hh: 320x80 canvases, ~68 MB of canvas memory, iOS Safari caps canvas
+    memory) were drawn at load for the whole map: now drawn the first time a mesh using them renders (v6LazyTex /
+    v6LazySign, hooked in fC / jr / hh and by a scene pass at boot).
+  - The room poster texture (1024x192) is shared by all room types (was 24 copies).
+  - Chunk sign atlases (MR, up to 1024x3072 = 16 MB) are half resolution on low.
+  - Textures 180 -> 92 MB, GPU total 350 -> 262 MB on the same ride.
+  - Garbage after a teleport 3.7 GB -> 1.13 GB in 12 s (heap peak 634 -> ~540 MB): mtTess works in one reused Float64
+    vertex buffer with growing typed outputs (was per-vertex JS arrays, ~2 GB), roadsNear reuses its Set and reads
+    points without destructuring, mtBake's gradient closures are made once, Mt.quad / tri default uvs are constants.
+  - Memory governor budget on low 420 -> 360 MB. JS heap composition: ~140 MB of 264 MB is the road graph (262k edges,
+    809k points) — kept as is (used by physics, AI, drawing; a typed-array rewrite would touch every road function).
+- Map -> platform: tapping a station on the full map opens its menu (目的地にする / ホームへ移動：each line; on foot,
+  not while wanted). test/play/mapstation.mjs.
+- Deck overlaps: v6DeckApart handles all decks — expressways first (longest first) then ramps, long expressway
+  pieces only by <= 2.5 m, stacked decks (mostly over each other with > 3 m between) left to the height solver; the
+  segment lookup grids of v6DeckApart / v6RampOffRoads register a segment in every 32 m cell it crosses (only its
+  midpoint's cell before, so long expressway chords were invisible to the ramps beside their ends). clash 7117 -> 6138,
+  grade 888 -> 793. The rest is mostly diverges (a ramp leaving the main line shares its space until it is clear) and
+  stacked pairs.
+- Streets (kind L): named two-way streets >= 6 m get a dashed white centre line; two-way streets >= 9 m a solid centre
+  line and a lane line each side (14.4 m streets had only edge lines). Unnamed residential lanes stay plain.
+- Parapets: kept at "1.3 m and higher, not over another deck at the same height" — the terrain lifts every road by
+  the same amount, so a deck 1.3 m above its own ground always has a drop at the side.
+- Taxi: routes by travel time (V6_TAXI_W X 0.8 / R 1.3 / A 1 / B 1.3 / L 2 against the AI speeds), taxis with a fare
+  drive 15 % faster, and a taxi standing still 25 s drives through obstacles for 3 s and re-plans. taxiroute
+  渋谷 -> 東京駅 1302 m left at 900 s -> 512 m; 浅草 arrived in 648 s; no loops in any case.

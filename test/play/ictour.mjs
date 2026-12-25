@@ -18,7 +18,7 @@ for (const [n, lat, lon] of JSON.parse(process.env.SITES)) {
       const info = await page.evaluate(([ei, f]) => {
         const g = __G, X = g.X, e = g.W.edges[ei], s = e.len * f, p = X.edgePos(e, s, {}), y = X.edgeY(e, s), s2 = Math.min(e.len, s + 30), q = X.edgePos(e, s2, {}), y2 = X.edgeY(e, s2);
         g.G.cam.free = [p.x - p.dx * 6, y + 2.2, p.z - p.dz * 6, q.x, y2 + 1.2, q.z];
-        return [g.W.roadNames[e.road] || '', Math.round(y), Math.round(e.len)];
+        return [g.W.roadNames[e.road] || '', Math.round(y), Math.round(e.len), ei];
       }, [ei, f]);
       await page.waitForTimeout(3500);
       await page.screenshot({ path: `${OUT}/${n}_${k}_${Math.round(f * 100)}.png` });

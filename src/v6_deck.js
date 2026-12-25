@@ -482,16 +482,23 @@ function v6GraphHeal() {
 // v6.12 ramps lying on ground roads anywhere (not only next to their own junction): the low part of a ramp (height
 // along its ends < 3 m) that runs inside a nearly parallel ground road's carriageway is moved beside that road, easing
 // in over 15-45 m from a node it shares with that road (a branch there, a separate lane next to the road elsewhere)
+// v6.15: a segment goes into every 32 m cell along it (only its midpoint's cell before: a 190 m expressway chord was
+// invisible to the ramps beside its ends)
+function v6SegCells(G, C, A, B, ei, w) {
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.max(1, Math.ceil(L / (C / 2))), seen = new Set();
+  for (let j = 0; j <= m; j++) {
+    const x = A[0] + ((B[0] - A[0]) * j) / m, z = A[1] + ((B[1] - A[1]) * j) / m, k = Math.floor(x / C) * 65536 + Math.floor(z / C);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    (G.get(k) || G.set(k, []).get(k)).push(ei, w);
+  }
+}
 function v6RampOffRoads() {
   const G = new Map(), C = 32;
   W.edges.forEach((e, ei) => {
     if (!e || e.kind === 'X' || e.kind === 'R') return;
     const P = e.pts;
-    for (let w = 0; w + 1 < P.length; w++) {
-      const cx = Math.floor((P[w][0] + P[w + 1][0]) / 2 / C), cz = Math.floor((P[w][1] + P[w + 1][1]) / 2 / C);
-      const k = cx * 65536 + cz;
-      (G.get(k) || G.set(k, []).get(k)).push(ei, w);
-    }
+    for (let w = 0; w + 1 < P.length; w++) v6SegCells(G, C, P[w], P[w + 1], ei, w);
   });
   let moved = 0;
   W.edges.forEach((e, ei) => {
@@ -601,15 +608,19 @@ function v6DeckApart() {
   W.edges.forEach((e, ei) => {
     if (!e || e.dead || (e.kind !== 'X' && e.kind !== 'R')) return;
     const P = e.pts;
-    for (let w = 0; w + 1 < P.length; w++) {
-      const k = Math.floor((P[w][0] + P[w + 1][0]) / 2 / C) * 65536 + Math.floor((P[w][1] + P[w + 1][1]) / 2 / C);
-      (G.get(k) || G.set(k, []).get(k)).push(ei, w);
-    }
+    for (let w = 0; w + 1 < P.length; w++) v6SegCells(G, C, P[w], P[w + 1], ei, w);
   });
   let moved = 0, rev = 0;
   const share = (e, f) => e.a === f.a || e.a === f.b || e.b === f.a || e.b === f.b;
-  W.edges.forEach((e, ei) => {
-    if (!e || e.dead || (e.kind !== 'R' && !(e.kind === 'X' && e.len < 400)) || e.len < 20) return;
+  // v6.15: expressways first (longest first), then ramps, so a ramp is placed off the line where the expressway ends up
+  const order = [];
+  W.edges.forEach((e, ei) => e && !e.dead && (e.kind === 'R' || e.kind === 'X') && e.len >= 20 && order.push(ei));
+  order.sort((a, b) => rank(W.edges[b]) - rank(W.edges[a]) || W.edges[b].len - W.edges[a].len);
+  order.forEach((ei) => {
+    const e = W.edges[ei];
+    if (!e || e.dead || (e.kind !== 'R' && e.kind !== 'X') || e.len < 20) return;
+    // v6.15: long expressway pieces too, but only by a small step (side-by-side carriageways overlapping < 2.5 m)
+    const lim = e.kind === 'X' && e.len >= 400 ? 2.5 : 1e9;
     const Q = [e.pts[0]];
     for (let k = 1; k < e.pts.length; k++) {
       const A = e.pts[k - 1], B = e.pts[k], L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.ceil(L / 8);
@@ -632,15 +643,18 @@ function v6DeckApart() {
           for (let q = 0; q < L.length; q += 2) {
             const f = W.edges[L[q]];
             if (f === e || f.dead || rank(f) < rank(e) || (rank(f) === rank(e) && f.len < e.len)) continue;
-            const w = L[q + 1], A = f.pts[w], B = f.pts[w + 1], vx = B[0] - A[0], vz = B[1] - A[1], L2 = vx * vx + vz * vz || 1;
+            const w = L[q + 1];
+            if (w + 1 >= f.pts.length) continue;
+            const A = f.pts[w], B = f.pts[w + 1], vx = B[0] - A[0], vz = B[1] - A[1], L2 = vx * vx + vz * vz || 1;
             let t = ((x - A[0]) * vx + (z - A[1]) * vz) / L2;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             const px = A[0] + vx * t, pz = A[1] + vz * t, d = Math.hypot(x - px, z - pz), W0 = f.hw + e.hw + 0.4;
-            if (d >= W0 - 0.3) continue;
+            if (d >= W0 - 0.3 || W0 - d > lim) continue;
             const r0 = P0[k - 1], r1 = P0[k + 1], rx = r1[0] - r0[0], rz = r1[1] - r0[1], c = Math.abs(rx * vx + rz * vz) / (Math.hypot(rx, rz) * Math.sqrt(L2) || 1);
             if (c < 0.9) continue;
             const fy = edgeY0(f, Math.min(f.len, f.cum[w] + Math.sqrt(L2) * t));
-            if (Math.abs(fy - y) > 5.5) continue;
+            // stacked decks (mostly over each other) are the height solver's job; side by side ones move at any height
+            if (d < Math.max(e.hw, f.hw) && Math.abs(fy - y) > 3) continue;
             const dd = f === pF ? d - 50 : d;
             if (best && best.dd <= dd) continue;
             best = { d, dd, px, pz, f, W0, vx, vz };
@@ -679,6 +693,8 @@ function v6DeckApart() {
       const [E, Cc] = P[w], [S, T] = P[w + 1], D = e.hw + 2;
       for (let O = Math.floor((Math.min(E, S) - D) / Nn); O <= Math.floor((Math.max(E, S) + D) / Nn); O++)
         for (let U = Math.floor((Math.min(Cc, T) - D) / Nn); U <= Math.floor((Math.max(Cc, T) + D) / Nn); U++) rgAdd(Rs(O, U), ei * 4096 + w);
+      // the moved line is what later edges are kept off
+      v6SegCells(G, C, P[w], P[w + 1], ei, w);
     }
     moved += mv;
   });
