@@ -815,3 +815,96 @@ function v6RailClear(only) {
   DECK.railT = (DECK.railT || 0) + Math.round(performance.now() - t0);
   return changed;
 }
+// ---------------------------------------------------------------------------------------------------------------
+// v6.18 diverge / merge holds: where a ramp leaves (or joins) a deck it still overlaps that deck for a while; it
+// climbed or dropped from the first metre, so its slab cut through the other's. Each ramp end records how far it
+// overlaps a deck connected there (that deck's edge and distance every 4 m); edgeY then keeps the ramp at that deck's
+// own height over the overlap and blends into its own profile over the next 30 m.
+// ---------------------------------------------------------------------------------------------------------------
+var _v6HoldD = 0;
+function v6RampHolds() {
+  const q = [], p = {};
+  let n = 0;
+  for (const e of W.edges) {
+    if (!e || e.dead || e.kind !== 'R' || e.len < 20) continue;
+    for (const end of [0, 1]) {
+      const N = end ? e.b : e.a, near = new Set();
+      for (const ei of W.nodes[N].edges) {
+        const f = W.edges[ei];
+        if (!f || f === e || f.dead || !f.elev) continue;
+        near.add(f);
+        for (const m of [f.a, f.b]) for (const ej of W.nodes[m].edges) { const g = W.edges[ej]; g && g !== e && !g.dead && g.elev && near.add(g); }
+      }
+      if (!near.size) continue;
+      const F = [], S = [], lim = Math.min(300, e.len * 0.6);
+      for (let k = 0; k * 4 <= lim; k++) {
+        const s = end ? e.len - k * 4 : k * 4;
+        edgePos(e, s, p);
+        let best = null;
+        for (const h of roadsNear(p.x, p.z, 22, q)) {
+          if (!near.has(h.e) || h.d > e.hw + h.e.hw - 0.3) continue;
+          (!best || (h.e.kind === 'X') > (best.e.kind === 'X') || ((h.e.kind === 'X') === (best.e.kind === 'X') && h.d < best.d)) && (best = h);
+        }
+        if (!best) break;
+        F.push(best.e.i);
+        S.push(best.s);
+      }
+      if (F.length < 3) continue;
+      // only where the deck it follows is at the ramp's own height at the junction (no step there)
+      if (Math.abs(edgeY(W.edges[F[0]], S[0]) - edgeYB(e, end ? e.len : 0)) > 0.3) continue;
+      (e.hold || (e.hold = [null, null]))[end] = { n: F.length, f: Int32Array.from(F), fs: Float32Array.from(S) };
+      n++;
+    }
+  }
+  DECK.holds = n;
+}
+function v6HoldY(e, s, y) {
+  if (_v6HoldD) return y;
+  _v6HoldD++;
+  try {
+    for (const end of [0, 1]) {
+      const H = e.hold[end];
+      if (!H) continue;
+      const d = end ? e.len - s : s, L = (H.n - 1) * 4;
+      // blend length: the gap between the followed deck and the ramp's own profile at the end of the overlap, at
+      // <= 6 % (30-150 m)
+      if (H.bl === void 0) {
+        const sL = end ? e.len - L : L;
+        const gap = Math.abs(edgeY(W.edges[H.f[H.n - 1]], H.fs[H.n - 1]) - edgeYB(e, sL));
+        H.bl = Math.min(150, Math.max(30, gap / 0.06));
+        // the blend ends 8 m before the other end (and before the other end's hold): that junction keeps its height;
+        // no hold where the way back to the ramp's own profile would be steeper than 8 %
+        const O = e.hold[1 - end], oL = O ? (O.n - 1) * 4 : 0, room = e.len - L - 8 - oL;
+        H.bl = Math.min(H.bl, room);
+        H.off = room < 15 || gap / Math.max(1, H.bl) > 0.08 || L > 160;
+      }
+      if (H.off || d > L + H.bl || d < 0) continue;
+      const k = Math.min(H.n - 1, d / 4), i = Math.floor(k), j = Math.min(H.n - 1, i + 1), t0 = edgeY(W.edges[H.f[i]], H.fs[i]), t1 = edgeY(W.edges[H.f[j]], H.fs[j]);
+      const t = t0 + (t1 - t0) * (k - i), w = d <= L ? 1 : 1 - (d - L) / H.bl;
+      y += (t - y) * w * w * (3 - 2 * w);
+    }
+    return y;
+  } finally {
+    _v6HoldD--;
+  }
+}
+// v6.18: the 新幹線 has no level crossings: an unnamed narrow street crossing its track at ground level (yard
+// service roads in the data, 品川) is taken out
+function v6ShinCross() {
+  const q = [], p = {};
+  let n = 0;
+  for (const r of W.rails) {
+    if (!r.shin && !/新幹線/.test(r.ja || r.name || '')) continue;
+    for (let s = 0; s < r.len; s += 5) {
+      railPos(r, s, p);
+      if (p.y > 1 || p.y < -1) continue;
+      for (const h of roadsNear(p.x, p.z, 10, q)) {
+        const e = h.e;
+        if (e.dead || e.elev || e.kind !== 'L' || W.roadNames[e.road] || h.d > e.hw - 0.3) continue;
+        e.dead = !0;
+        n++;
+      }
+    }
+  }
+  DECK.shinCut = n;
+}

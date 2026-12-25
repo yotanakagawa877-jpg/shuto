@@ -38,8 +38,12 @@ function v6TunY(e, s) {
   }
   return y;
 }
-function edgeY(e, s) {
+function edgeYB(e, s) {
   return (e.tunP ? v6TunY(e, s) : edgeY0(e, s)) + (e.dk ? v6DeckCorr(e, s) : 0) + (e.kind === 'R' && !e.tunP ? v6RampW2(e, s) : 0);
+}
+function edgeY(e, s) {
+  const y = edgeYB(e, s);
+  return e.hold ? v6HoldY(e, s, y) : y;
 }
 // is s on this edge inside a covered part (a tunnel range)?
 function v6TunCovered(e, s) {

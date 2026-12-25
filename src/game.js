@@ -3269,7 +3269,9 @@ function initWorld(n, t) {
     v6RampRepair(),
     v6TunInit(n.tun),
     v6DeckApply(n.dk),
+    // v6RampHolds() (v6.18 experiment, off: overlaps -3 % but steep 5 m steps +55 %)
     v6RailClear(v6RailClear()),
+    v6ShinCross(),
     (W.sites = n.sites || []),
     (W.landmarks = {}));
   for (let c in Mf) {
@@ -7385,8 +7387,9 @@ function tR(n, t) {
   for (let q of U) {
     let G = Math.floor(q / 4096),
       tt = q % 4096,
-      K = W.edges[G],
-      [Y, Q] = K.pts[tt],
+      K = W.edges[G];
+    if (!K || K.dead) continue;
+    let [Y, Q] = K.pts[tt],
       [J, ft] = K.pts[tt + 1];
     if ((tt === 0 && r(Y, Q) && B.add(K.a), tt === K.pts.length - 2 && r(J, ft) && B.add(K.b), !r((Y + J) / 2, (Q + ft) / 2))) continue;
     let yt = $v(K, tt),
@@ -7822,7 +7825,12 @@ function iR(n, t, e, i, s, o, r) {
   let a = (n + e) / 2,
     l = (t + i) / 2,
     f = maskQ(a, l);
-  return f === M_WATER || f === M_MOAT;
+  if (!(f === M_WATER || f === M_MOAT)) return !1;
+  // v6.18: a bridge has water on both sides of the road; a road with land beside it runs along the bank (a canal
+  // drawn under a road made a bridge with railings running lengthwise along the water)
+  const L = Math.hypot(e - n, i - t) || 1, nx = -(i - t) / L, nz = (e - n) / L, wt = (q) => q === M_WATER || q === M_MOAT;
+  for (const d of [r + 4, r + 12]) if (!wt(maskQ(a + nx * d, l + nz * d)) || !wt(maskQ(a - nx * d, l - nz * d))) return !1;
+  return !0;
 }
 var Kv = [];
 function sR(n, t, e) {

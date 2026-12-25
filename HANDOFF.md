@@ -622,3 +622,23 @@ Plan agreed with the user (stage 1-4). This release: stage 1 and most of stage 2
   re-checks only the lines changed in the first pass: ~1.1 s at load (headless). v6StructThrough results are cached per
   building (5.8k checks, 66 ms in all) and the station scan runs only when a track is inside the footprint.
 - Boot (headless, this container): v6.15 75 s, v6.17 73-81 s (run-to-run spread ~8 s). railDeck 5, railRail 3.
+
+## v6.18 (2026-12-25) — coastline / bridges, 新幹線 yard street, diverge-hold experiment (off)
+- "Roads on water" (15.5k samples / 230 big clusters) checked one by one: most are real (several parallel roads
+  bridging a river, roads crossing canals). Two real faults:
+  - Buildings standing in the sea of the land mask (reclaimed land missing from the municipal boundaries):
+    tools/v6/landfix.py marks sea cells land when a building or a ground-road junction stands >= 32 m out in the water,
+    growing only through cells that are built up all round (>= 3 of 4 sectors within 64 m; a canal has buildings on two
+    opposite banks only), plus a 16 m closing. 0.66 km2 (coarse) / tiny (fine). Writes ext.landfix = 1 (runs once).
+    Run on data/world.json AND /tmp/world_before_dk.json (the deck re-solve starts from that copy).
+    A first version (surround only, no seeds) filled rivers all over the map: rejected.
+  - Roads running lengthwise inside a narrow water strip (堀割川 at 本牧: canal drawn under the road) were drawn as
+    bridges with railings along the water. iR (bridge test) now needs water on both sides of the road (hw+6 / hw+14);
+    a road with land beside it is a road on the bank. (Moving / deleting the strip in the mask erased the canal.)
+- v6ShinCross: an unnamed narrow street crossing a 新幹線 track at ground level is taken out (dead; tR skips dead
+  edges now). structaudit railRoad 2 -> 0.
+- v6RampHolds (diverge / merge hold: a ramp keeps the height of the deck it still overlaps, then blends back) was
+  tried: clash -3 % but 5 m steps > 10 % +55 % (the deck solve settles differently) -> left in the code, not called.
+- structaudit (16 areas): bldRoad 0, bldDeck 0, bldRail 0, railDeck 0, railRoad 0, propRoad 2 (expressway piers in
+  the centre median of wide main roads, by design). Scorecard: step 2, grade 795, gapMax 0.2, clash 6140, railDeck 8,
+  railRail 3.
